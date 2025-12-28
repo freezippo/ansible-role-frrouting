@@ -16,6 +16,11 @@
 - name: Gather variables for each operating system
   ansible.builtin.include_vars: "{{ ansible_facts['os_family'] | lower }}.yml"
 
+- name: Validate FRR configuration
+  ansible.builtin.include_tasks: validate_config.yml
+  tags:
+    - always
+
 - name: Create required vlan interfaces
   ansible.builtin.include_tasks: frr_vlans.yml
   when: frr_vlans | length > 0

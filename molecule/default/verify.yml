@@ -59,7 +59,18 @@
 
     - name: Fail if we're missing bgp routes
       ansible.builtin.fail:
-        msg: "We can't find route 192.168.1.0/24"
+        msg: "We can't find route 192.168.2.0/24"
       when:
         - inventory_hostname == 'secondary'
-        - "'192.168.1.0/24' not in _frr_get_routes.stdout"
+        - "'192.168.2.0/24' not in _frr_get_routes.stdout"
+
+    - name: Verify config file is valid FRR syntax
+      ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
+      changed_when: false
+      register: syntax_check
+
+    - name: Config syntax validation should pass
+      ansible.builtin.assert:
+        that:
+          - syntax_check.rc == 0
+        fail_msg: "FRR configuration has syntax errors"

@@ -1,0 +1,37 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Validate BGP configuration format
+  ansible.builtin.assert:
+    that:
+      - frr_bgpd_config is defined
+      - frr_bgpd_config is iterable
+      - frr_bgpd_config is not string
+      - frr_bgpd_config is not mapping
+    fail_msg: "frr_bgpd_config must be a list of configuration strings"
+    quiet: true
+  when: frr_bgpd_enable | bool
+
+- name: Validate static routes configuration format
+  ansible.builtin.assert:
+    that:
+      - frr_staticd_routes is iterable
+      - frr_staticd_routes is not string
+      - frr_staticd_routes is not mapping
+    fail_msg: "frr_staticd_routes must be a list of route strings"
+    quiet: true
+  when:
+    - frr_staticd_routes is defined
+    - frr_staticd_routes | length > 0
