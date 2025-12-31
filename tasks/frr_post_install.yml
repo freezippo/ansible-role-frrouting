@@ -13,6 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+- name: Backup existing FRR configuration
+  ansible.builtin.include_tasks: backup_config.yml
+  when: frr_backup_config | bool
+
 - name: Enable integrated config
   ansible.builtin.lineinfile:
     create: true

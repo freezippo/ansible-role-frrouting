@@ -39,3 +39,8 @@ frr_repos_keys: "{{ _frr_repos_keys | default([]) }}"
 frr_repos: "{{ _frr_repos | default([]) }}"
 frr_distro_packages: "{{ _frr_distro_packages | default([]) }}"
 frr_package_state: "{{ package_state | default('latest') }}"
+
+# Configuration backup settings
+frr_backup_config: true
+frr_backup_dir: /var/backups/frr
+frr_backup_retain: 5

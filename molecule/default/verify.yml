@@ -74,3 +74,31 @@
         that:
           - syntax_check.rc == 0
         fail_msg: "FRR configuration has syntax errors"
+
+    - name: Check backup directory exists
+      ansible.builtin.stat:
+        path: /var/backups/frr
+      register: backup_dir_stat
+
+    - name: Verify backup directory created
+      ansible.builtin.assert:
+        that:
+          - backup_dir_stat.stat.exists
+          - backup_dir_stat.stat.isdir
+        fail_msg: "Backup directory not found at /var/backups/frr"
+
+    - name: Find backup files
+      ansible.builtin.find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: backup_files_found
+
+    - name: Verify at least one backup exists
+      ansible.builtin.assert:
+        that:
+          - backup_files_found.files | length > 0
+        fail_msg: "No backup files found in /var/backups/frr"
+
+    - name: Display backup files for debugging
+      ansible.builtin.debug:
+        msg: "Found {{ backup_files_found.files | length }} backup file(s)"
