@@ -27,6 +27,8 @@
     path: "{{ frr_integrated_config_path }}"
   register: frr_config_stat
 
+# Run template in check mode to detect if config would change
+# This ensures backup only happens when config actually changes
 - name: Check if config would change
   ansible.builtin.template:
     src: frr.conf.j2

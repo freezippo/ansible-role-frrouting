@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# Validation is check mode safe - assert module makes no changes
 - name: Validate BGP configuration format
   ansible.builtin.assert:
     that:
@@ -24,6 +25,7 @@
     quiet: true
   when: frr_bgpd_enable | bool
 
+# Validation is check mode safe - assert module makes no changes
 - name: Validate static routes configuration format
   ansible.builtin.assert:
     that:

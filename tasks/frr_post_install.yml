@@ -35,6 +35,8 @@
     mode: "0640"
     validate: /usr/bin/vtysh -C -f %s
   notify: Reload frr
+  # Always show config diffs to improve visibility of changes
+  diff: true
 
 - name: Configure supported daemons
   ansible.builtin.lineinfile:
