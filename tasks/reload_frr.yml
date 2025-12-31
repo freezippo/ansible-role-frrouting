@@ -1,0 +1,48 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Attempt graceful reload of FRR
+  block:
+    - name: Execute FRR service reload
+      ansible.builtin.service:
+        name: frr
+        state: reloaded
+        enabled: true
+      register: frr_reload_result
+
+    - name: Wait for FRR to stabilize after reload
+      ansible.builtin.pause:
+        seconds: 3
+
+    - name: Verify FRR health after reload
+      ansible.builtin.command: vtysh -c 'show version'
+      changed_when: false
+      register: frr_health_check
+      failed_when: frr_health_check.rc != 0
+
+    - name: FRR reload successful
+      ansible.builtin.debug:
+        msg: "FRR successfully reloaded and health check passed"
+
+  rescue:
+    - name: Reload failed, falling back to restart
+      ansible.builtin.debug:
+        msg: "FRR reload failed, will restart service instead"
+
+    - name: Restart FRR service as fallback
+      ansible.builtin.service:
+        name: frr
+        state: restarted
+        enabled: true

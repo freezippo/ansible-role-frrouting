@@ -21,9 +21,6 @@
   register: frr_restart
 
 - name: Reload frr
-  ansible.builtin.service:
-    name: frr
-    state: reloaded
-    enabled: true
+  ansible.builtin.include_tasks: reload_frr.yml
   when:
-    - frr_restart is not defined or (frr_restart is defined and frr_restart is skipped)
+    - frr_restart is not defined or frr_restart is skipped
