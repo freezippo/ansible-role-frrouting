@@ -1,3 +1,4 @@
+{% import 'ospf_config.j2' as ospf %}
 !
 ! Zebra configuration
 !
@@ -12,6 +13,11 @@ log syslog informational
 !
 ! bgpd config
 {{ frr_bgpd_config | join('\n') }}
+!
+{{ ospf.ospf_structured_config(frr_ospf) }}
+!
+! OSPF raw config
+{{ frr_ospfd_config | join('\n') }}
 !
 line vty
 !
