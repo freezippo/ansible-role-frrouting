@@ -10,7 +10,7 @@
 !
 ! OSPF Configuration (structured)
 !
-router ospf {{ ospf.process_id | default(1) }}
+router ospf
 {% if ospf.router_id %}
  ospf router-id {{ ospf.router_id }}
 {% elif ansible_default_ipv4.address is defined %}

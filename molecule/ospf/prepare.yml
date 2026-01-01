@@ -1,0 +1,12 @@
+---
+- name: Prepare test environment
+  hosts: all
+  tasks:
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - iproute2
+          - iputils-ping
+          - traceroute
+        state: present
+        update_cache: true

@@ -1,0 +1,5 @@
+---
+- name: Configure OSPF routers
+  hosts: routers
+  roles:
+    - role: ansible-role-frrouting
