@@ -24,3 +24,6 @@ galaxy_info:
     - openstack
     - frrouting
     - network
+
+collections:
+  - ansible.utils

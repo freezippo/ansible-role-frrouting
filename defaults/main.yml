@@ -34,11 +34,42 @@ frr_bgpd_config: []
 frr_bgpd_enable: "{{ (frr_bgpd_config | length > 0) }}"
 frr_daemons:
   bgpd: "{{ frr_bgpd_enable }}"
+  ospfd: "{{ frr_ospfd_enable }}"
 
 frr_repos_keys: "{{ _frr_repos_keys | default([]) }}"
 frr_repos: "{{ _frr_repos | default([]) }}"
 frr_distro_packages: "{{ _frr_distro_packages | default([]) }}"
 frr_package_state: "{{ package_state | default('latest') }}"
+
+# OSPF structured configuration
+frr_ospf:
+  enabled: false
+  process_id: 1
+  router_id: ""  # Empty = auto-detect from ansible_default_ipv4.address
+  networks: []
+    # Example:
+    # - network: 192.168.1.0/24
+    #   area: 0.0.0.0
+  passive_interfaces: []
+    # Example: ['eth0', 'eth1']
+  redistribute: []
+    # Example:
+    # - protocol: connected
+    # - protocol: static
+    #   route_map: my-route-map
+  areas: []
+    # Example:
+    # - id: 0.0.0.1
+    #   type: stub
+    #   no_summary: false
+  reference_bandwidth: 100000  # Mbps for cost calculation
+  log_adjacency_changes: true
+
+# Raw OSPF configuration (backward compatible escape hatch)
+frr_ospfd_config: []
+
+# Auto-enable OSPF daemon when OSPF is configured
+frr_ospfd_enable: "{{ (frr_ospf.enabled | default(false)) or (frr_ospfd_config | length > 0) }}"
 
 # Configuration backup settings
 frr_backup_config: true

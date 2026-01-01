@@ -37,3 +37,63 @@
   when:
     - frr_staticd_routes is defined
     - frr_staticd_routes | length > 0
+
+# OSPF validation is check mode safe - assert module makes no changes
+# TODO Phase 3: Standardize validation patterns - OSPF uses enhanced defensive checks
+#               that should be backported to BGP validation for consistency
+- name: Validate OSPF structured configuration
+  ansible.builtin.assert:
+    that:
+      - frr_ospf is defined
+      - frr_ospf is mapping
+      - frr_ospf is not string
+    fail_msg: "frr_ospf must be a dictionary/mapping"
+    quiet: true
+  when: frr_ospf.enabled | default(false)
+
+- name: Validate OSPF process ID range
+  ansible.builtin.assert:
+    that:
+      - frr_ospf.process_id is defined
+      - frr_ospf.process_id | int > 0
+      - frr_ospf.process_id | int < 65536
+    fail_msg: "OSPF process_id must be between 1-65535, got {{ frr_ospf.process_id }}"
+    quiet: true
+  when: frr_ospf.enabled | default(false)
+
+- name: Validate OSPF router-id format if specified
+  ansible.builtin.assert:
+    that:
+      - frr_ospf.router_id | ansible.utils.ipaddr
+    fail_msg: "OSPF router_id '{{ frr_ospf.router_id }}' must be valid IPv4 address"
+    quiet: true
+  when:
+    - frr_ospf.enabled | default(false)
+    - frr_ospf.router_id is defined
+    - frr_ospf.router_id | length > 0
+
+- name: Validate OSPF network CIDR notation
+  ansible.builtin.assert:
+    that:
+      - item.network is defined
+      - item.network | string | ansible.utils.ipaddr('network/prefix')
+      - item.area is defined
+    fail_msg: "OSPF network '{{ item.network }}' must be valid CIDR notation with area"
+    quiet: true
+  loop: "{{ frr_ospf.networks | default([]) }}"
+  loop_control:
+    label: "{{ item.network | default('undefined') }}"
+  when: frr_ospf.enabled | default(false)
+
+- name: Validate OSPF raw configuration format
+  ansible.builtin.assert:
+    that:
+      - frr_ospfd_config is defined
+      - frr_ospfd_config is iterable
+      - frr_ospfd_config is not string
+      - frr_ospfd_config is not mapping
+    fail_msg: "frr_ospfd_config must be a list of configuration strings"
+    quiet: true
+  when:
+    - frr_ospfd_config is defined
+    - frr_ospfd_config | length > 0
