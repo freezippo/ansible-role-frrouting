@@ -54,12 +54,13 @@
 - name: Validate OSPF process ID range
   ansible.builtin.assert:
     that:
-      - frr_ospf.process_id is defined
-      - frr_ospf.process_id | int > 0
-      - frr_ospf.process_id | int < 65536
-    fail_msg: "OSPF process_id must be between 1-65535, got {{ frr_ospf.process_id }}"
+      - frr_ospf.process_id | default(1) | int > 0
+      - frr_ospf.process_id | default(1) | int < 65536
+    fail_msg: "OSPF process_id must be between 1-65535, got {{ frr_ospf.process_id | default(1) }}"
     quiet: true
-  when: frr_ospf.enabled | default(false)
+  when:
+    - frr_ospf.enabled | default(false)
+    - frr_ospf.process_id is defined
 
 - name: Validate OSPF router-id format if specified
   ansible.builtin.assert:

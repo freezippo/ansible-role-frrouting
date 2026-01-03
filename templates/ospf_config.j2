@@ -30,6 +30,7 @@ router ospf
 {% endfor %}
 {% for redist in ospf.redistribute | default([]) %}
  redistribute {{ redist.protocol }}{% if redist.route_map is defined %} route-map {{ redist.route_map }}{% endif %}
+
 {% endfor %}
 !
 {% for area in ospf.areas | default([]) %}

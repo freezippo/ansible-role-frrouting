@@ -13,11 +13,11 @@ platforms:
     pre_build_image: true
     networks:
       - name: bgp-peering
-        ipv4_address: 172.20.0.1
+        ipv4_address: 10.50.0.2
     docker_networks:
       - name: bgp-peering
         ipam_config:
-          - subnet: 172.20.0.0/24
+          - subnet: 10.50.0.0/24
 
   - name: edge-r1
     groups:
@@ -28,13 +28,13 @@ platforms:
     pre_build_image: true
     networks:
       - name: bgp-peering
-        ipv4_address: 172.20.0.10
+        ipv4_address: 10.50.0.10
       - name: ospf-backbone
-        ipv4_address: 172.21.0.10
+        ipv4_address: 10.51.0.10
     docker_networks:
       - name: ospf-backbone
         ipam_config:
-          - subnet: 172.21.0.0/24
+          - subnet: 10.51.0.0/24
 
   - name: edge-r2
     groups:
@@ -45,9 +45,9 @@ platforms:
     pre_build_image: true
     networks:
       - name: bgp-peering
-        ipv4_address: 172.20.0.11
+        ipv4_address: 10.50.0.11
       - name: ospf-backbone
-        ipv4_address: 172.21.0.11
+        ipv4_address: 10.51.0.11
 
   - name: internal-r1
     groups:
@@ -58,7 +58,7 @@ platforms:
     pre_build_image: true
     networks:
       - name: ospf-backbone
-        ipv4_address: 172.21.0.20
+        ipv4_address: 10.51.0.20
 
 provisioner:
   name: ansible
@@ -71,8 +71,8 @@ provisioner:
         frr_bgpd_config:
           - "router bgp 65000"
           - " bgp router-id 10.0.0.254"
-          - " neighbor 172.20.0.10 remote-as 65001"
-          - " neighbor 172.20.0.11 remote-as 65001"
+          - " neighbor 10.50.0.10 remote-as 65001"
+          - " neighbor 10.50.0.11 remote-as 65001"
           - " address-family ipv4 unicast"
           - "  network 0.0.0.0/0"
           - " exit-address-family"
@@ -83,15 +83,15 @@ provisioner:
         frr_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.1"
-          - " neighbor 172.20.0.1 remote-as 65000"
+          - " neighbor 10.50.0.2 remote-as 65000"
           - " address-family ipv4 unicast"
-          - "  neighbor 172.20.0.1 activate"
+          - "  neighbor 10.50.0.2 activate"
           - " exit-address-family"
         frr_ospf:
           enabled: true
           router_id: 10.0.0.1
           networks:
-            - network: 172.21.0.0/24
+            - network: 10.51.0.0/24
               area: 0.0.0.0
           redistribute:
             - protocol: bgp
@@ -101,15 +101,15 @@ provisioner:
         frr_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.2"
-          - " neighbor 172.20.0.1 remote-as 65000"
+          - " neighbor 10.50.0.2 remote-as 65000"
           - " address-family ipv4 unicast"
-          - "  neighbor 172.20.0.1 activate"
+          - "  neighbor 10.50.0.2 activate"
           - " exit-address-family"
         frr_ospf:
           enabled: true
           router_id: 10.0.0.2
           networks:
-            - network: 172.21.0.0/24
+            - network: 10.51.0.0/24
               area: 0.0.0.0
           redistribute:
             - protocol: bgp
@@ -120,7 +120,7 @@ provisioner:
           enabled: true
           router_id: 10.0.0.3
           networks:
-            - network: 172.21.0.0/24
+            - network: 10.51.0.0/24
               area: 0.0.0.0
           log_adjacency_changes: true
 

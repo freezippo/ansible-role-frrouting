@@ -1,0 +1,5 @@
+---
+- name: Configure multi-protocol routing
+  hosts: routers
+  roles:
+    - role: ansible-role-frrouting
