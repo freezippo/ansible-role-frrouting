@@ -71,10 +71,13 @@ provisioner:
         frr_bgpd_config:
           - "router bgp 65000"
           - " bgp router-id 10.0.0.254"
+          - " no bgp ebgp-requires-policy"
           - " neighbor 10.50.0.10 remote-as 65001"
           - " neighbor 10.50.0.11 remote-as 65001"
           - " address-family ipv4 unicast"
           - "  network 0.0.0.0/0"
+          - "  neighbor 10.50.0.10 activate"
+          - "  neighbor 10.50.0.11 activate"
           - " exit-address-family"
         frr_staticd_routes:
           - "ip route 0.0.0.0/0 Null0"
@@ -83,6 +86,7 @@ provisioner:
         frr_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
           - " neighbor 10.50.0.2 remote-as 65000"
           - " address-family ipv4 unicast"
           - "  neighbor 10.50.0.2 activate"
@@ -95,12 +99,14 @@ provisioner:
               area: 0.0.0.0
           redistribute:
             - protocol: bgp
+          default_information: true
           log_adjacency_changes: true
 
       edge-r2:
         frr_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.2"
+          - " no bgp ebgp-requires-policy"
           - " neighbor 10.50.0.2 remote-as 65000"
           - " address-family ipv4 unicast"
           - "  neighbor 10.50.0.2 activate"
@@ -113,6 +119,7 @@ provisioner:
               area: 0.0.0.0
           redistribute:
             - protocol: bgp
+          default_information: true
           log_adjacency_changes: true
 
       internal-r1:
