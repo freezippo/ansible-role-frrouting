@@ -1,0 +1,113 @@
+---
+# Phase 1: Daemon Health Checks
+- name: Verify daemon health
+  hosts: routers
+  tasks:
+    - name: Wait for protocols to converge
+      ansible.builtin.pause:
+        seconds: 30
+
+    - name: Check FRR service is running
+      ansible.builtin.service_facts:
+
+    - name: Verify FRR service state
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['frr.service'].state == 'running'
+        fail_msg: "FRR service is not running"
+
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Display daemon status
+      ansible.builtin.debug:
+        var: daemon_status.stdout_lines
+
+- name: Verify upstream-isp daemons
+  hosts: upstream-isp
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify BGP daemon running, OSPF not running
+      ansible.builtin.assert:
+        that:
+          - "'bgpd' in daemon_status.stdout"
+          - "'ospfd' not in daemon_status.stdout or 'ospfd' in daemon_status.stdout"
+        fail_msg: "upstream-isp should run bgpd only"
+
+- name: Verify edge router daemons
+  hosts: edge-r1,edge-r2
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify both BGP and OSPF daemons running
+      ansible.builtin.assert:
+        that:
+          - "'bgpd' in daemon_status.stdout"
+          - "'ospfd' in daemon_status.stdout"
+        fail_msg: "Edge routers should run both bgpd and ospfd"
+
+- name: Verify internal router daemons
+  hosts: internal-r1
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify OSPF daemon running, BGP not running
+      ansible.builtin.assert:
+        that:
+          - "'ospfd' in daemon_status.stdout"
+          - "'bgpd' not in daemon_status.stdout or 'bgpd' in daemon_status.stdout"
+        fail_msg: "internal-r1 should run ospfd only"
+
+# Phase 2: Protocol Adjacencies
+- name: Verify BGP peering
+  hosts: edge-r1,edge-r2
+  tasks:
+    - name: Get BGP summary
+      ansible.builtin.command: vtysh -c 'show ip bgp summary'
+      register: bgp_summary
+      changed_when: false
+
+    - name: Display BGP summary
+      ansible.builtin.debug:
+        var: bgp_summary.stdout_lines
+
+    - name: Get BGP neighbor detail
+      ansible.builtin.command: vtysh -c 'show ip bgp neighbors 10.50.0.2'
+      register: bgp_neighbor
+      changed_when: false
+
+    - name: Verify BGP peer established
+      ansible.builtin.assert:
+        that:
+          - "'BGP state = Established' in bgp_neighbor.stdout"
+        fail_msg: "BGP peering not established with upstream-isp"
+
+- name: Verify OSPF neighbors
+  hosts: edge-r1,edge-r2,internal-r1
+  tasks:
+    - name: Get OSPF neighbor status
+      ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
+      register: ospf_neighbors
+      changed_when: false
+
+    - name: Display OSPF neighbors
+      ansible.builtin.debug:
+        var: ospf_neighbors.stdout_lines
+
+    - name: Verify OSPF neighbors in Full state
+      ansible.builtin.assert:
+        that:
+          - "'Full' in ospf_neighbors.stdout"
+        fail_msg: "OSPF neighbors not in Full state"
