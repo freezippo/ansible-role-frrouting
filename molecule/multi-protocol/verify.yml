@@ -158,12 +158,27 @@
       ansible.builtin.debug:
         var: routing_table.stdout_lines
 
+    - name: Get OSPF routing table
+      ansible.builtin.command: vtysh -c 'show ip ospf route'
+      register: ospf_route_table
+      changed_when: false
+
+    - name: Display OSPF routing table
+      ansible.builtin.debug:
+        var: ospf_route_table.stdout_lines
+
     - name: Verify default route learned via OSPF
       ansible.builtin.assert:
         that:
           - "'0.0.0.0/0' in routing_table.stdout"
-          - "'O>* 0.0.0.0/0' in routing_table.stdout or 'O E2' in routing_table.stdout or 'O E' in routing_table.stdout"
-        fail_msg: "Default route not learned via OSPF as external route"
+          - "'O   0.0.0.0/0' in routing_table.stdout"
+        fail_msg: "Default route not learned via OSPF"
+
+    - name: Verify default route is OSPF external type
+      ansible.builtin.assert:
+        that:
+          - "'N E2 0.0.0.0/0' in ospf_route_table.stdout or 'N E1 0.0.0.0/0' in ospf_route_table.stdout"
+        fail_msg: "Default route not learned via OSPF as external route (E1/E2)"
 
     - name: Verify no BGP routes on internal router
       ansible.builtin.assert:

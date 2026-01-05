@@ -32,6 +32,10 @@ router ospf
  redistribute {{ redist.protocol }}{% if redist.route_map is defined %} route-map {{ redist.route_map }}{% endif %}
 
 {% endfor %}
+{% if ospf.default_information | default(false) %}
+ default-information originate{% if ospf.default_information_always | default(false) %} always{% endif %}{% if ospf.default_information_metric is defined %} metric {{ ospf.default_information_metric }}{% endif %}
+
+{% endif %}
 !
 {% for area in ospf.areas | default([]) %}
  area {{ area.id }} {% if area.type == 'stub' %}stub{% if area.no_summary | default(false) %} no-summary{% endif %}{% elif area.type == 'nssa' %}nssa{% endif %}
