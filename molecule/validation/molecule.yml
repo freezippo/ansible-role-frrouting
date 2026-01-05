@@ -1,0 +1,44 @@
+---
+dependency:
+  name: galaxy
+
+driver:
+  name: docker
+
+platforms:
+  - name: validator
+    image: debian:bookworm
+    pre_build_image: true
+    privileged: true
+    command: /sbin/init
+    tmpfs:
+      - /run
+      - /tmp
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+
+provisioner:
+  name: ansible
+  inventory:
+    host_vars:
+      validator:
+        # Baseline valid configuration for converge.yml
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - " exit-address-family"
+        frr_ospf:
+          enabled: true
+          router_id: 10.0.0.1
+          networks:
+            - network: 10.0.0.0/24
+              area: 0.0.0.0
+          log_adjacency_changes: true
+
+verifier:
+  name: ansible
