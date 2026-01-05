@@ -1,0 +1,5 @@
+---
+- name: Deploy baseline valid configuration
+  hosts: validator
+  roles:
+    - role: ansible-role-frrouting
