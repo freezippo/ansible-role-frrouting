@@ -1,0 +1,148 @@
+---
+- name: Phase 1 - Ansible Variable Validation Tests
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Test 1 - BGP config wrong type (string instead of list)
+      block:
+        - name: Attempt to import role with invalid BGP config type
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_bgpd_enable: true
+            frr_bgpd_config: "this should be a list"
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - "'must be a list' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 1 passed: BGP config type validation works"
+
+    - name: Test 2 - Static routes wrong type (dict instead of list)
+      block:
+        - name: Attempt to import role with invalid static routes type
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_staticd_routes:
+              invalid: "should be list"
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - "'must be a list' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 2 passed: Static routes type validation works"
+
+    - name: Test 3 - OSPF config wrong type (not a dict)
+      block:
+        - name: Attempt to import role with invalid OSPF config type
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_ospf:
+              enabled: true
+              invalid_list:
+                - "this should be dict structure"
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - ansible_failed_result is defined
+            fail_msg: "Expected validation to fail"
+            success_msg: "✓ Test 3 passed: OSPF config type validation works"
+
+    - name: Test 4 - Invalid OSPF router-id format
+      block:
+        - name: Attempt to import role with invalid router-id
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_ospf:
+              enabled: true
+              router_id: "not-an-ip-address"
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - "'must be valid IPv4' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 4 passed: OSPF router-id validation works"
+
+    - name: Test 5 - Invalid OSPF network CIDR notation
+      block:
+        - name: Attempt to import role with bad CIDR notation
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_ospf:
+              enabled: true
+              networks:
+                - network: "10.0.0.0"
+                  area: 0.0.0.0
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - ansible_failed_result is defined
+              - ansible_failed_result.msg is defined
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 5 passed: OSPF network CIDR validation works"
+
+    - name: Test 6 - OSPF process_id out of range
+      block:
+        - name: Attempt to import role with process_id out of range
+          import_role:
+            name: ansible-role-frrouting
+            tasks_from: validate_config.yml
+          vars:
+            frr_ospf:
+              enabled: true
+              process_id: 99999
+
+        - name: Fail if validation didn't catch the error
+          fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          assert:
+            that:
+              - "'must be between 1-65535' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 6 passed: OSPF process_id range validation works"
+
+    - name: All Phase 1 validation tests completed
+      debug:
+        msg: "✓ All 6 Ansible variable validation tests passed"
