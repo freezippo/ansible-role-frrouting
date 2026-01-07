@@ -1,0 +1,77 @@
+---
+- name: Verify final system state after validation testing
+  hosts: validator
+  tasks:
+    - name: Verify FRR configuration has valid syntax
+      command: vtysh -C -f /etc/frr/frr.conf
+      changed_when: false
+
+    - name: Check FRR service is running
+      systemd:
+        name: frr
+        state: started
+      check_mode: true
+      register: frr_status
+      failed_when: frr_status.changed
+
+    - name: Verify backup directory exists
+      stat:
+        path: /var/backups/frr
+      register: backup_dir
+      failed_when: not backup_dir.stat.exists or not backup_dir.stat.isdir
+
+    - name: Find backup files
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: backups
+
+    - name: Verify at least one backup exists
+      assert:
+        that:
+          - backups.matched > 0
+        fail_msg: "No backup files found in /var/backups/frr"
+        success_msg: "Found {{ backups.matched }} backup file(s)"
+
+    - name: Get latest backup file
+      shell: ls -t /var/backups/frr/frr.conf.* | head -1
+      register: latest_backup
+      changed_when: false
+      failed_when: latest_backup.stdout == ""
+
+    - name: Verify latest backup has valid syntax
+      command: vtysh -C -f {{ latest_backup.stdout }}
+      changed_when: false
+
+    - name: Verify required daemons are running
+      command: vtysh -c 'show daemons'
+      register: daemons
+      changed_when: false
+      failed_when: >
+        'bgpd' not in daemons.stdout or
+        'ospfd' not in daemons.stdout or
+        'zebra' not in daemons.stdout
+
+    - name: Verify BGP daemon is operational
+      command: vtysh -c 'show ip bgp summary'
+      register: bgp_summary
+      changed_when: false
+      failed_when: bgp_summary.rc != 0
+
+    - name: Verify OSPF daemon is operational
+      command: vtysh -c 'show ip ospf neighbor'
+      register: ospf_neighbors
+      changed_when: false
+      failed_when: ospf_neighbors.rc != 0
+
+    - name: Display final verification success
+      debug:
+        msg: |
+          ✓ All verification checks passed:
+          - FRR configuration valid
+          - FRR service running
+          - Backup directory exists with {{ backups.matched }} backup(s)
+          - Latest backup has valid syntax
+          - All required daemons running (bgpd, ospfd, zebra)
+          - BGP daemon operational
+          - OSPF daemon operational
