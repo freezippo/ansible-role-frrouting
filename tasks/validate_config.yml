@@ -65,7 +65,7 @@
 - name: Validate OSPF router-id format if specified
   ansible.builtin.assert:
     that:
-      - (frr_ospf.router_id | ansible.utils.ipaddr) | length > 0
+      - (frr_ospf.router_id | ansible.utils.ipaddr) != false
     fail_msg: "OSPF router_id '{{ frr_ospf.router_id }}' must be valid IPv4 address"
     quiet: true
   when:
