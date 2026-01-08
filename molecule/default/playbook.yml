@@ -3,4 +3,4 @@
 - name: Installing frr
   hosts: frr
   roles:
-    - role: "{{ playbook_dir | dirname | dirname | basename }}"
+    - role: ansible-role-frrouting

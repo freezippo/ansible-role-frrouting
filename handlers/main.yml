@@ -18,7 +18,22 @@
     name: frr
     state: restarted
     enabled: true
-  register: frr_restart
+  listen: "Restart frr"
+
+- name: Wait for FRR daemons to be ready after restart
+  ansible.builtin.pause:
+    seconds: 10
+  listen: "Restart frr"
+
+- name: Reload configuration after restart
+  ansible.builtin.command: vtysh -f /etc/frr/frr.conf
+  changed_when: false
+  failed_when: false
+  listen: "Restart frr"
+  register: config_reload_result
+  retries: 5
+  delay: 5
+  until: config_reload_result.rc == 0
 
 - name: Reload frr
   ansible.builtin.include_tasks: reload_frr.yml

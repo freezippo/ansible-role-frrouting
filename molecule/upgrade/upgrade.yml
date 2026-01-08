@@ -227,6 +227,13 @@
       changed_when: false
       failed_when: step3_ospf_network.rc != 0
 
+    - name: "Step 3: Verify total backup count increased by 1 from Step 2"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step3_backups_final
+      failed_when: step3_backups_final.matched != step1_backups_initial.matched + 2
+
     - name: "Step 3: Get backup count before idempotence test"
       find:
         paths: /var/backups/frr
