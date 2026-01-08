@@ -1,0 +1,154 @@
+---
+- name: Configuration Evolution Testing
+  hosts: upgrade-router
+  tasks:
+    # ========================================
+    # STEP 1: Verify baseline from converge.yml
+    # ========================================
+    - name: "Step 1: Verify baseline BGP configuration"
+      command: vtysh -c 'show ip bgp summary'
+      register: step1_bgp
+      changed_when: false
+      failed_when: step1_bgp.rc != 0
+
+    - name: "Step 1: Verify BGP neighbor configured"
+      command: vtysh -c 'show ip bgp neighbor 10.0.1.1'
+      register: step1_neighbor
+      changed_when: false
+      failed_when: "'BGP neighbor is 10.0.1.1' not in step1_neighbor.stdout"
+
+    - name: "Step 1: Get initial backup count"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step1_backups_initial
+
+    - name: "Step 1: Get backup count before idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step1_backups_before
+
+    - name: "Step 1: Test idempotence"
+      include_role:
+        name: ansible-role-frrouting
+      vars:
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - " exit-address-family"
+
+    - name: "Step 1: Get backup count after idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step1_backups_after
+
+    - name: "Step 1: Verify idempotence (no new backup = no config change)"
+      assert:
+        that:
+          - step1_backups_after.matched == step1_backups_before.matched
+        fail_msg: "Step 1 should be idempotent (backup count changed from {{ step1_backups_before.matched }} to {{ step1_backups_after.matched }})"
+        success_msg: "✓ Step 1: BGP basic idempotent"
+
+    # ========================================
+    # STEP 2: Add second BGP neighbor
+    # ========================================
+    - name: "Step 2: Get backup count before change"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step2_backups_before
+
+    - name: "Step 2: Add second BGP neighbor"
+      include_role:
+        name: ansible-role-frrouting
+      vars:
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " neighbor 10.0.1.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - "  neighbor 10.0.1.2 activate"
+          - " exit-address-family"
+
+    - name: "Step 2: Get backup count after change"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step2_backups_after
+
+    - name: "Step 2: Verify configuration changed (new backup created)"
+      assert:
+        that:
+          - step2_backups_after.matched == step2_backups_before.matched + 1
+        fail_msg: "Step 2 should have created exactly 1 new backup (backup count: {{ step2_backups_before.matched }} -> {{ step2_backups_after.matched }})"
+
+    - name: "Step 2: Verify first neighbor in config (regression)"
+      command: grep -E "neighbor 10.0.1.1 remote-as" /etc/frr/frr.conf
+      register: step2_neighbor1
+      changed_when: false
+      failed_when: step2_neighbor1.rc != 0
+
+    - name: "Step 2: Verify second neighbor in config (new feature)"
+      command: grep -E "neighbor 10.0.1.2 remote-as" /etc/frr/frr.conf
+      register: step2_neighbor2
+      changed_when: false
+      failed_when: step2_neighbor2.rc != 0
+
+    - name: "Step 2: Verify both neighbors activated in address-family"
+      shell: grep -A 10 "address-family ipv4 unicast" /etc/frr/frr.conf | grep -E "neighbor 10.0.1.[12] activate" | wc -l
+      register: step2_activated
+      changed_when: false
+      failed_when: step2_activated.stdout | int != 2
+
+    - name: "Step 2: Verify total backup count increased by 1"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step2_backups_final
+      failed_when: step2_backups_final.matched != step1_backups_initial.matched + 1
+
+    - name: "Step 2: Get backup count before idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step2_idempotence_before
+
+    - name: "Step 2: Test idempotence"
+      include_role:
+        name: ansible-role-frrouting
+      vars:
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " neighbor 10.0.1.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - "  neighbor 10.0.1.2 activate"
+          - " exit-address-family"
+
+    - name: "Step 2: Get backup count after idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step2_idempotence_after
+
+    - name: "Step 2: Verify idempotence (no new backup = no config change)"
+      assert:
+        that:
+          - step2_idempotence_after.matched == step2_idempotence_before.matched
+        fail_msg: "Step 2 should be idempotent (backup count changed from {{ step2_idempotence_before.matched }} to {{ step2_idempotence_after.matched }})"
+        success_msg: "✓ Step 2: Both BGP neighbors idempotent"
