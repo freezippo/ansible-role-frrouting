@@ -152,3 +152,119 @@
           - step2_idempotence_after.matched == step2_idempotence_before.matched
         fail_msg: "Step 2 should be idempotent (backup count changed from {{ step2_idempotence_before.matched }} to {{ step2_idempotence_after.matched }})"
         success_msg: "✓ Step 2: Both BGP neighbors idempotent"
+
+    # ========================================
+    # STEP 3: Add OSPF basic
+    # ========================================
+    - name: "Step 3: Get backup count before change"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step3_backups_before
+
+    - name: "Step 3: Add OSPF configuration"
+      include_role:
+        name: ansible-role-frrouting
+      vars:
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " neighbor 10.0.1.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - "  neighbor 10.0.1.2 activate"
+          - " exit-address-family"
+        frr_ospf:
+          enabled: true
+          router_id: 10.0.0.1
+          networks:
+            - network: 10.0.0.0/24
+              area: 0.0.0.0
+          log_adjacency_changes: true
+
+    - name: "Step 3: Get backup count after change"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step3_backups_after
+
+    - name: "Step 3: Verify configuration changed (new backup created)"
+      assert:
+        that:
+          - step3_backups_after.matched == step3_backups_before.matched + 1
+        fail_msg: "Step 3 should have created exactly 1 new backup (backup count: {{ step3_backups_before.matched }} -> {{ step3_backups_after.matched }})"
+
+    - name: "Step 3: Verify first BGP neighbor in config (regression)"
+      command: grep -E "neighbor 10.0.1.1 remote-as" /etc/frr/frr.conf
+      register: step3_neighbor1
+      changed_when: false
+      failed_when: step3_neighbor1.rc != 0
+
+    - name: "Step 3: Verify second BGP neighbor in config (regression)"
+      command: grep -E "neighbor 10.0.1.2 remote-as" /etc/frr/frr.conf
+      register: step3_neighbor2
+      changed_when: false
+      failed_when: step3_neighbor2.rc != 0
+
+    - name: "Step 3: Verify OSPF daemon enabled in daemons file (new feature)"
+      command: grep -E "^ospfd=yes" /etc/frr/daemons
+      register: step3_ospfd_enabled
+      changed_when: false
+      failed_when: step3_ospfd_enabled.rc != 0
+
+    - name: "Step 3: Verify OSPF router configuration in config (new feature)"
+      command: grep -E "router ospf" /etc/frr/frr.conf
+      register: step3_ospf_router
+      changed_when: false
+      failed_when: step3_ospf_router.rc != 0
+
+    - name: "Step 3: Verify OSPF network in config (new feature)"
+      command: grep -E "network 10.0.0.0/24 area 0.0.0.0" /etc/frr/frr.conf
+      register: step3_ospf_network
+      changed_when: false
+      failed_when: step3_ospf_network.rc != 0
+
+    - name: "Step 3: Get backup count before idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step3_idempotence_before
+
+    - name: "Step 3: Test idempotence"
+      include_role:
+        name: ansible-role-frrouting
+      vars:
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " neighbor 10.0.1.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - "  neighbor 10.0.1.2 activate"
+          - " exit-address-family"
+        frr_ospf:
+          enabled: true
+          router_id: 10.0.0.1
+          networks:
+            - network: 10.0.0.0/24
+              area: 0.0.0.0
+          log_adjacency_changes: true
+
+    - name: "Step 3: Get backup count after idempotence test"
+      find:
+        paths: /var/backups/frr
+        patterns: "frr.conf.*"
+      register: step3_idempotence_after
+
+    - name: "Step 3: Verify idempotence (no new backup = no config change)"
+      assert:
+        that:
+          - step3_idempotence_after.matched == step3_idempotence_before.matched
+        fail_msg: "Step 3 should be idempotent (backup count changed from {{ step3_idempotence_before.matched }} to {{ step3_idempotence_after.matched }})"
+        success_msg: "✓ Step 3: BGP + OSPF coexisting idempotent"
