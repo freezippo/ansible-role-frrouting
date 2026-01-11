@@ -6,89 +6,52 @@
       ansible.builtin.debug:
         msg: "Testing on {{ ansible_distribution }} {{ ansible_distribution_version }} ({{ ansible_os_family }} family)"
 
-    - name: Check FRR service exists
-      ansible.builtin.service_facts:
-
+    # Use shared verification helpers for standard checks
     - name: Verify FRR service is running
-      ansible.builtin.assert:
-        that:
-          - ansible_facts.services['frr.service'] is defined
-          - ansible_facts.services['frr.service'].state == 'running'
-        fail_msg: "FRR service is not running on {{ ansible_distribution }}"
-        success_msg: "✓ FRR service running on {{ ansible_distribution }}"
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_service
 
-    - name: Verify FRR is responding to vtysh commands
-      ansible.builtin.command: vtysh -c 'show version'
-      register: frr_version
-      changed_when: false
-      failed_when: frr_version.rc != 0
+    - name: Verify FRR health check
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_health
 
-    - name: Display FRR version
+    - name: Display platform-specific success
       ansible.builtin.debug:
-        msg: "{{ ansible_distribution }}: {{ frr_version.stdout_lines[0] | default('FRR installed') }}"
+        msg: "✓ FRR operational on {{ ansible_distribution }}"
 
     - name: Verify BGP daemon is running
-      ansible.builtin.command: vtysh -c 'show daemons'
-      register: daemon_status
-      changed_when: false
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_daemon
+        daemon_name: bgpd
 
-    - name: Check BGP daemon in daemon list
-      ansible.builtin.assert:
-        that:
-          - "'bgpd' in daemon_status.stdout"
-        fail_msg: "BGP daemon not running on {{ ansible_distribution }}"
-        success_msg: "✓ BGP daemon running on {{ ansible_distribution }}"
+    - name: Verify BGP router configuration
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_config_contains
+        config_pattern: "router bgp 65000"
 
-    - name: Verify BGP configuration applied
-      ansible.builtin.command: vtysh -c 'show running-config'
-      register: running_config
-      changed_when: false
+    - name: Verify BGP router-id configuration
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_config_contains
+        config_pattern: "bgp router-id 10.0.0.1"
 
-    - name: Check BGP router configured
-      ansible.builtin.assert:
-        that:
-          - "'router bgp 65000' in running_config.stdout"
-          - "'bgp router-id 10.0.0.1' in running_config.stdout"
-        fail_msg: "BGP configuration not found on {{ ansible_distribution }}"
-        success_msg: "✓ BGP configured correctly on {{ ansible_distribution }}"
+    - name: Verify configuration syntax
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_config_syntax
 
-    - name: Verify configuration file exists and is valid
-      ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
-      changed_when: false
-      register: syntax_check
+    - name: Verify backup system
+      include_tasks: ../resources/verify_helpers.yml
+      vars:
+        verify_task: frr_backup
 
-    - name: Config syntax validation
-      ansible.builtin.assert:
-        that:
-          - syntax_check.rc == 0
-        fail_msg: "FRR config has syntax errors on {{ ansible_distribution }}"
-        success_msg: "✓ FRR config valid on {{ ansible_distribution }}"
-
-    - name: Verify backup directory created
-      ansible.builtin.stat:
-        path: /var/backups/frr
-      register: backup_dir
-
-    - name: Check backup directory exists
-      ansible.builtin.assert:
-        that:
-          - backup_dir.stat.exists
-          - backup_dir.stat.isdir
-        fail_msg: "Backup directory not found on {{ ansible_distribution }}"
-        success_msg: "✓ Backup directory exists on {{ ansible_distribution }}"
-
-    - name: Find backup files
-      ansible.builtin.find:
-        paths: /var/backups/frr
-        patterns: "frr.conf.*"
-      register: backup_files
-
-    - name: Verify at least one backup exists
-      ansible.builtin.assert:
-        that:
-          - backup_files.files | length > 0
-        fail_msg: "No backup files found on {{ ansible_distribution }}"
-        success_msg: "✓ Backup files created on {{ ansible_distribution }}"
+    - name: Display platform verification complete
+      ansible.builtin.debug:
+        msg: "✓ All verifications passed on {{ ansible_distribution }}"
 
 - name: Display OS matrix test summary
   hosts: localhost
