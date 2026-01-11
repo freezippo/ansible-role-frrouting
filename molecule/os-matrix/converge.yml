@@ -1,0 +1,5 @@
+---
+- name: Converge - Apply FRR role on all OS platforms
+  hosts: all
+  roles:
+    - role: ansible-role-frrouting

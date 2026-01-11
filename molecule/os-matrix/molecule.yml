@@ -1,0 +1,66 @@
+---
+dependency:
+  name: galaxy
+
+driver:
+  name: docker
+
+platforms:
+  # Debian Bookworm (Debian family)
+  - name: debian-bookworm
+    groups:
+      - frr_routers
+    image: "quay.io/gotmax23/debian-systemd:bookworm"
+    command: ""
+    privileged: true
+    pre_build_image: true
+
+  # Ubuntu 24.04 (Debian family)
+  - name: ubuntu-2404
+    groups:
+      - frr_routers
+    image: "quay.io/gotmax23/ubuntu-systemd:24.04"
+    command: ""
+    privileged: true
+    pre_build_image: true
+
+  # Rocky Linux 9 (RedHat family)
+  # NOTE: Rocky Linux testing requires x86_64 architecture
+  # FRR packages not available for ARM64 on EL9
+  # Uncomment to test on x86_64 systems:
+  # - name: rocky-9
+  #   groups:
+  #     - frr_routers
+  #   image: "geerlingguy/docker-rockylinux9-ansible:latest"
+  #   command: ""
+  #   privileged: true
+  #   pre_build_image: true
+  #   volumes:
+  #     - /sys/fs/cgroup:/sys/fs/cgroup:rw
+  #   cgroupns_mode: host
+
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
+  inventory:
+    group_vars:
+      frr_routers:
+        # Simple BGP configuration to test role works on all platforms
+        frr_bgpd_enable: true
+        frr_bgpd_config:
+          - "router bgp 65000"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65001"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - " exit-address-family"
+
+  playbooks:
+    prepare: prepare.yml
+    converge: converge.yml
+    verify: verify.yml
+
+verifier:
+  name: ansible

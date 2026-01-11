@@ -1,0 +1,22 @@
+---
+- name: Prepare OS matrix test environment
+  hosts: all
+  tasks:
+    - name: Install required packages (Debian/Ubuntu)
+      ansible.builtin.apt:
+        name:
+          - iproute2
+          - iputils-ping
+          - gpg
+        state: present
+        update_cache: true
+      when: ansible_os_family == 'Debian'
+
+    - name: Install required packages (Rocky Linux)
+      ansible.builtin.dnf:
+        name:
+          - iproute
+          - iputils
+        state: present
+        update_cache: true
+      when: ansible_os_family == 'RedHat'
