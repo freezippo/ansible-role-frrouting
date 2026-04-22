@@ -116,9 +116,9 @@ Daemon Configuration
 .. code-block:: yaml
 
     frr_daemons:
-      bgpd: true      # Enable BGP daemon
-      ospfd: true     # Enable OSPF daemon
-      staticd: false  # Disable static daemon
+      bgpd: true      # Enable BGP daemon (auto-enabled when frr_bgpd_config is set)
+      ospfd: true     # Enable OSPF daemon (auto-enabled when frr_ospf is configured)
+      staticd: true   # Enable static daemon (auto-enabled when frr_staticd_routes is set)
 
 Dependencies
 ============
