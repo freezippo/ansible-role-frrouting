@@ -117,7 +117,7 @@ Daemon Configuration
 
     frr_daemons:
       bgpd: true      # Enable BGP daemon (auto-enabled when frr_bgpd_config is set)
-      ospfd: true     # Enable OSPF daemon (auto-enabled when frr_ospf is configured)
+      ospfd: true     # Enable OSPF daemon (auto-enabled when OSPF is configured)
       staticd: true   # Enable static daemon (auto-enabled when frr_staticd_routes is set)
 
 Dependencies
