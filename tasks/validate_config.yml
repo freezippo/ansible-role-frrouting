@@ -39,8 +39,6 @@
     - frr_staticd_routes | length > 0
 
 # OSPF validation is check mode safe - assert module makes no changes
-# TODO Phase 3: Standardize validation patterns - OSPF uses enhanced defensive checks
-#               that should be backported to BGP validation for consistency
 - name: Validate OSPF structured configuration
   ansible.builtin.assert:
     that:
