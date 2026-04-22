@@ -108,7 +108,7 @@ Backup Configuration
 .. code-block:: yaml
 
     frr_backup_config: true           # Enable automatic backups (default: true)
-    frr_backup_retention_count: 5     # Number of backups to keep (default: 5)
+    frr_backup_retain: 5              # Number of backups to keep (default: 5)
 
 Daemon Configuration
 --------------------
@@ -256,7 +256,7 @@ Before any configuration change:
 * Current config backed up to ``/var/backups/frr/``
 * Timestamped backup files (``frr.conf.YYYYMMDD-HHMMSS``)
 * Automatic rotation (keeps last 5 backups by default)
-* Configurable retention via ``frr_backup_retention_count``
+* Configurable retention via ``frr_backup_retain``
 
 Service Health Checks
 ---------------------
