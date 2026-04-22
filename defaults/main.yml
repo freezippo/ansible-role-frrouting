@@ -30,7 +30,6 @@ frr_vlans: []
 frr_integrated_config_path: /etc/frr/frr.conf
 frr_profile: traditional
 frr_staticd_routes: []
-
 # Auto-enable staticd daemon when static routes are configured
 frr_staticd_enable: "{{ (frr_staticd_routes | length > 0) }}"
 frr_bgpd_config: []
