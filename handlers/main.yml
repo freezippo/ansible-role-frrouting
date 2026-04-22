@@ -37,5 +37,3 @@
 
 - name: Reload frr
   ansible.builtin.include_tasks: reload_frr.yml
-  when:
-    - frr_restart is not defined or frr_restart is skipped
