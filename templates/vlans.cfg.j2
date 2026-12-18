@@ -1,8 +1,7 @@
+### Managed by Ansible (frrouting role). Manual edits will be lost.
 
 auto {{ item['vlan-raw-device'] }}.{{ item.id }}
 iface {{ item['vlan-raw-device'] }}.{{ item.id }} inet {{ ('address' in item) | ternary('static', 'manual') }}
-{% for key, value in item.items() %}
-{%   if key != 'id' %}
+{% for key, value in item.items() if key != 'id' %}
     {{ key }} {{ value }}
-{%   endif %}
 {% endfor %}

@@ -13,27 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# A handler is one task, so the restart and the reload, each followed by a
+# health check, live in task files.
 - name: Restart frr
-  ansible.builtin.service:
-    name: frr
-    state: restarted
-    enabled: true
-  listen: "Restart frr"
-
-- name: Wait for FRR daemons to be ready after restart
-  ansible.builtin.pause:
-    seconds: 10
-  listen: "Restart frr"
-
-- name: Reload configuration after restart
-  ansible.builtin.command: vtysh -f /etc/frr/frr.conf
-  changed_when: false
-  failed_when: false
-  listen: "Restart frr"
-  register: config_reload_result
-  retries: 5
-  delay: 5
-  until: config_reload_result.rc == 0
+  ansible.builtin.include_tasks: restart.yml
 
 - name: Reload frr
-  ansible.builtin.include_tasks: reload_frr.yml
+  ansible.builtin.include_tasks: reload.yml

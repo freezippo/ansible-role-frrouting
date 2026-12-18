@@ -13,37 +13,78 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Install vlan package
-  ansible.builtin.package:
-    name: vlan
+# Imported only when frrouting_vlans is not empty; preflight already failed
+# the run on anything but Debian.
+
+# ifupdown brings the interfaces up (ifup/ifdown) and kmod provides
+# modprobe; minimal Debian installs and containers do not always ship them.
+- name: VLANs | Install the VLAN tools
+  ansible.builtin.apt:
+    name:
+      - vlan
+      - ifupdown
+      - kmod
     state: present
-  register: install_vlan
-  until: install_vlan is success
+    cache_valid_time: 3600
+  register: frrouting_vlan_tools
+  until: frrouting_vlan_tools is success
   retries: 5
   delay: 2
 
-- name: Load vlan modules  # noqa: no-handler
-  ansible.builtin.modprobe:
+- name: VLANs | Load the 8021q module at boot
+  ansible.builtin.copy:
+    content: "8021q\n"
+    dest: /etc/modules-load.d/8021q.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+# /sys/module/8021q exists once the module is loaded or when it is built into
+# the kernel; modprobe is only needed otherwise. This also keeps the role
+# working in containers, which have no /lib/modules to load from.
+- name: VLANs | Read whether 8021q is available
+  ansible.builtin.stat:
+    path: /sys/module/8021q
+  register: frrouting_8021q
+
+- name: VLANs | Load the 8021q module now
+  community.general.modprobe:
     name: 8021q
     state: present
-  when: install_vlan is changed
+  when:
+    - not frrouting_8021q.stat.exists
+    - not ansible_check_mode or frrouting_vlan_tools is not changed
 
-- name: Copy vlans config
+- name: VLANs | Write the interface definitions
   ansible.builtin.template:
     src: vlans.cfg.j2
     dest: "/etc/network/interfaces.d/vlan-{{ item.id }}.cfg"
+    owner: root
+    group: root
     mode: "0644"
-  with_items: "{{ frr_vlans }}"
-  register: distribute_vlans
+  loop: "{{ frrouting_vlans }}"
+  loop_control:
+    label: "{{ item['vlan-raw-device'] }}.{{ item.id }}"
+  register: frrouting_vlan_files
 
-- name: Stop interface  # noqa: no-handler
+# ifupdown has no module; the interfaces are cycled only when their file
+# changed, so a run without changes leaves them alone.
+- name: VLANs | Take the changed interfaces down
   ansible.builtin.command: "ifdown {{ item.item['vlan-raw-device'] }}.{{ item.item.id }}"
-  with_items: "{{ distribute_vlans.results }}"
-  when: item is changed
-  changed_when: false
+  loop: "{{ frrouting_vlan_files.results }}"
+  loop_control:
+    label: "{{ item.item['vlan-raw-device'] }}.{{ item.item.id }}"
+  when:
+    - item is changed
+    - not ansible_check_mode
+  changed_when: true
 
-- name: Start interface  # noqa: no-handler
+- name: VLANs | Bring the changed interfaces up
   ansible.builtin.command: "ifup {{ item.item['vlan-raw-device'] }}.{{ item.item.id }}"
-  with_items: "{{ distribute_vlans.results }}"
-  when: item is changed
-  changed_when: false
+  loop: "{{ frrouting_vlan_files.results }}"
+  loop_control:
+    label: "{{ item.item['vlan-raw-device'] }}.{{ item.item.id }}"
+  when:
+    - item is changed
+    - not ansible_check_mode
+  changed_when: true

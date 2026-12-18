@@ -13,25 +13,27 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Gather variables for each operating system
+# The variables of the OS family first: the defaults of the repositories and
+# packages refer to them.
+- name: Main | Load the variables of the OS family
   ansible.builtin.include_vars: "{{ ansible_facts['os_family'] | lower }}.yml"
 
-- name: Validate FRR configuration
-  ansible.builtin.include_tasks: validate_config.yml
-  tags:
-    - always
+- name: Main | Check the inputs
+  ansible.builtin.import_tasks: preflight.yml
 
-- name: Create required vlan interfaces
-  ansible.builtin.include_tasks: frr_vlans.yml
-  when: frr_vlans | length > 0
+- name: Main | Create the VLAN interfaces
+  ansible.builtin.import_tasks: vlans.yml
+  when: frrouting_vlans | length > 0
 
-- name: Gather network facts
+# The VLAN interfaces above change what the network facts report, and the
+# OSPF router id defaults to the default IPv4 address.
+- name: Main | Gather the network facts
   ansible.builtin.setup:
     gather_subset:
       - network
 
-- name: Install frr
-  ansible.builtin.include_tasks: frr_install.yml
+- name: Main | Install FRR
+  ansible.builtin.import_tasks: install.yml
 
-- name: Service configuration
-  ansible.builtin.include_tasks: frr_post_install.yml
+- name: Main | Configure FRR
+  ansible.builtin.import_tasks: configure.yml

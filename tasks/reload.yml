@@ -13,36 +13,36 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Attempt graceful reload of FRR
+# Run by the "Reload frr" handler. frr-reload.py applies the difference to
+# the running daemons; when it fails the service is restarted instead.
+- name: Reload | Reload FRR, or restart it when the reload fails
   block:
-    - name: Execute FRR service reload
+    - name: Reload | Reload FRR
       ansible.builtin.service:
         name: frr
         state: reloaded
         enabled: true
-      register: frr_reload_result
 
-    - name: Wait for FRR to stabilize after reload
-      ansible.builtin.pause:
-        seconds: 3
-
-    - name: Verify FRR health after reload
+    # Retrying the health check doubles as the settle delay.
+    - name: Reload | Wait for vtysh to answer
       ansible.builtin.command: vtysh -c 'show version'
       changed_when: false
-      register: frr_health_check
-      failed_when: frr_health_check.rc != 0
-
-    - name: FRR reload successful
-      ansible.builtin.debug:
-        msg: "FRR successfully reloaded and health check passed"
+      register: frrouting_health
+      retries: 5
+      delay: 3
+      until: frrouting_health.rc == 0
 
   rescue:
-    - name: Reload failed, falling back to restart
-      ansible.builtin.debug:
-        msg: "FRR reload failed, will restart service instead"
-
-    - name: Restart FRR service as fallback
+    - name: Reload | Restart FRR after the failed reload
       ansible.builtin.service:
         name: frr
         state: restarted
         enabled: true
+
+    - name: Reload | Wait for vtysh to answer after the restart
+      ansible.builtin.command: vtysh -c 'show version'
+      changed_when: false
+      register: frrouting_health_after_restart
+      retries: 10
+      delay: 3
+      until: frrouting_health_after_restart.rc == 0

@@ -13,27 +13,27 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: If a keyfile is provided, copy the gpg keyfile to the key location
+- name: Install dnf | Copy the repository signing keys
   ansible.builtin.copy:
-    src: "gpg/{{ key.key | basename }}"
-    dest: "{{ key.key }}"
+    src: "gpg/{{ frrouting_repo_key.key | basename }}"
+    dest: "{{ frrouting_repo_key.key }}"
+    owner: root
+    group: root
     mode: '0644'
-  with_items: "{{ frr_repos_keys }}"
+  loop: "{{ frrouting_repos_keys }}"
   loop_control:
-    loop_var: key
-  register: _dnf_apt_keys
-  until: _dnf_apt_keys  is success
-  retries: 5
-  delay: 2
+    loop_var: frrouting_repo_key
 
-- name: Configure repositories
+- name: Install dnf | Write the dnf repositories
   ansible.builtin.yum_repository:
-    name: "{{ repo.name }}"
-    file: "{{ repo.filename }}"
-    description: "{{ repo.description }}"
-    baseurl: "{{ repo.baseurl }}"
-    gpgcheck: "{{ repo.gpgcheck | default('no') }}"
-    gpgkey: "{{ repo.gpgkey | default(omit) }}"
-  with_items: "{{ frr_repos }}"
+    name: "{{ frrouting_repo.name }}"
+    file: "{{ frrouting_repo.filename }}"
+    description: "{{ frrouting_repo.description }}"
+    baseurl: "{{ frrouting_repo.baseurl }}"
+    gpgcheck: "{{ frrouting_repo.gpgcheck | default(true) }}"
+    gpgkey: "{{ frrouting_repo.gpgkey | default(omit) }}"
+  loop: "{{ frrouting_repos }}"
   loop_control:
-    loop_var: repo
+    loop_var: frrouting_repo
+    label: "{{ frrouting_repo.name }}"
+  register: frrouting_repo_change

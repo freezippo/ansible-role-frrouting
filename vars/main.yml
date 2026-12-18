@@ -1,0 +1,32 @@
+---
+# Variables that were renamed to carry the role prefix. Preflight prints a
+# deprecation notice when one of the old names is still set.
+frrouting_renamed_vars:
+  - frr_package_state
+  - frr_repos
+  - frr_repos_keys
+  - frr_distro_packages
+  - frr_integrated_config_path
+  - frr_profile
+  - frr_staticd_routes
+  - frr_bgpd_config
+  - frr_ospf
+  - frr_ospfd_config
+  - frr_staticd_enable
+  - frr_bgpd_enable
+  - frr_ospfd_enable
+  - frr_daemons
+  - frr_vlans
+  - frr_backup_config
+  - frr_backup_dir
+  - frr_backup_retain
+
+# True in check mode when this run would install FRR: the package
+# repository, the packages, /etc/frr and vtysh do not exist yet, so the tasks
+# acting on them are skipped instead of failing on what check mode did not
+# create.
+frrouting_check_mode_fresh: >-
+  {{ ansible_check_mode
+     and ((frrouting_repo_change | default({})) is changed
+          or (frrouting_repo_change | default({})) is skipped
+          or (frrouting_package_install | default({})) is changed) }}

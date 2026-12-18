@@ -13,15 +13,23 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Apply package management distro specific configuration
-  ansible.builtin.include_tasks: "frr_install_{{ ansible_facts['pkg_mgr'] | lower }}.yml"
+# The repository setup differs per package manager (deb822 against a
+# .repo file), hence the dynamic file name.
+- name: Install | Set up the FRR package repository
+  ansible.builtin.include_tasks: "install_{{ ansible_facts['pkg_mgr'] | lower }}.yml"
 
-- name: Install required distro packages
+- name: Install | Install the FRR packages
   ansible.builtin.package:
-    name: "{{ frr_distro_packages }}"
-    state: "{{ frr_package_state }}"
-  register: install_packages
-  until: install_packages is success
+    name: "{{ frrouting_distro_packages }}"
+    state: "{{ frrouting_package_state }}"
+  register: frrouting_package_install
+  until: frrouting_package_install is success
   retries: 5
   delay: 2
-  notify: Restart frr
+  notify:
+    - Restart frr
+  # In check mode a new repository is only planned (changed) or not even that
+  # (skipped), so its packages cannot be resolved yet.
+  when: >-
+    not ansible_check_mode
+    or (frrouting_repo_change is not changed and frrouting_repo_change is not skipped)

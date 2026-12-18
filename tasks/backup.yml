@@ -13,79 +13,65 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Create backup directory
+# Imported only when frrouting_backup_config is on. The role keeps its own
+# timestamped copies instead of template's backup: true, so it can cap their
+# number with frrouting_backup_retain.
+
+- name: Backup | Create the backup directory
   ansible.builtin.file:
-    path: "{{ frr_backup_dir }}"
+    path: "{{ frrouting_backup_dir }}"
     state: directory
     mode: '0750'
     owner: root
     group: root
-  when: frr_backup_config | bool
 
-- name: Check if FRR config exists
+- name: Backup | Read the current configuration
   ansible.builtin.stat:
-    path: "{{ frr_integrated_config_path }}"
-  register: frr_config_stat
+    path: "{{ frrouting_integrated_config_path }}"
+  register: frrouting_config_stat
 
-# Run template in check mode to detect if config would change
-# This ensures backup only happens when config actually changes
-- name: Check if config would change
+# Renders the template in check mode to find out whether the configuration
+# would change, so a copy is only taken when it actually would. Keep the
+# arguments in step with "Configure | Write the integrated configuration",
+# otherwise this reports a change on every run.
+- name: Backup | Compare the rendered configuration with the current one
   ansible.builtin.template:
     src: frr.conf.j2
-    dest: "{{ frr_integrated_config_path }}"
+    dest: "{{ frrouting_integrated_config_path }}"
     owner: frr
     group: frr
     mode: "0640"
   check_mode: true
-  register: config_check
-  when:
-    - frr_backup_config | bool
-    - frr_config_stat.stat.exists
+  diff: false
+  register: frrouting_config_compare
+  when: frrouting_config_stat.stat.exists
 
-- name: Generate backup timestamp
-  ansible.builtin.command: date +%Y%m%dT%H%M%S
-  register: backup_timestamp
-  changed_when: false
-  when:
-    - frr_backup_config | bool
-    - frr_config_stat.stat.exists
-    - config_check is changed
-
-- name: Backup current FRR configuration
+- name: Backup | Copy the current configuration
   ansible.builtin.copy:
-    src: "{{ frr_integrated_config_path }}"
-    dest: "{{ frr_backup_dir }}/frr.conf.{{ backup_timestamp.stdout }}"
+    src: "{{ frrouting_integrated_config_path }}"
+    dest: "{{ frrouting_backup_dir }}/frr.conf.{{ now(fmt='%Y%m%dT%H%M%S') }}"
     remote_src: true
     mode: '0640'
     owner: root
     group: root
   when:
-    - frr_backup_config | bool
-    - frr_config_stat.stat.exists
-    - config_check is changed
+    - frrouting_config_stat.stat.exists
+    - frrouting_config_compare is changed
 
-- name: Find existing backup files
+- name: Backup | Read the existing copies
   ansible.builtin.find:
-    paths: "{{ frr_backup_dir }}"
+    paths: "{{ frrouting_backup_dir }}"
     patterns: "frr.conf.*"
     file_type: file
-  register: backup_files
-  when: frr_backup_config | bool
+  register: frrouting_backup_files
 
-- name: Sort backups by modification time
-  ansible.builtin.set_fact:
-    sorted_backups: "{{ backup_files.files | sort(attribute='mtime') | map(attribute='path') | list }}"
-  when:
-    - frr_backup_config | bool
-    - backup_files.files is defined
-    - backup_files.files | length > 0
-
-- name: Remove old backup files beyond retention limit
+# Sliced from the front by an explicit count: a negative-index slice would
+# turn frrouting_backup_retain=0 into [:0], silently keeping everything.
+- name: Backup | Remove the copies beyond the retention
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
-  loop: "{{ sorted_backups[:-frr_backup_retain] }}"
-  when:
-    - frr_backup_config | bool
-    - sorted_backups is defined
-    - sorted_backups | length > frr_backup_retain
+  loop: "{{ backups[0 : (backups | length) - (frrouting_backup_retain | int)] }}"
+  vars:
+    backups: "{{ frrouting_backup_files.files | sort(attribute='mtime') | map(attribute='path') | list }}"
+  when: frrouting_backup_files.files | length > frrouting_backup_retain | int

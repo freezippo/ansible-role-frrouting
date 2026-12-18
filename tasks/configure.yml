@@ -13,38 +13,54 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Configure supported daemons
+- name: Configure | Enable the configured daemons
   ansible.builtin.lineinfile:
     path: /etc/frr/daemons
     line: "{{ item.key }}={{ item.value | bool | ternary('yes', 'no') }}"
-    regexp: "^{{ item.key }}"
-  with_dict: "{{ frr_daemons }}"
-  notify: Restart frr
+    # Anchored on the '=' so that only the daemon toggle matches, never the
+    # adjacent "<daemon>_options=" line.
+    regexp: "^{{ item.key }}="
+    backup: true
+  loop: "{{ frrouting_daemons | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify:
+    - Restart frr
+  when: not frrouting_check_mode_fresh
 
-- name: Flush handlers to restart FRR with new daemons
+# A daemon has to run before the configuration for it is reloaded.
+- name: Configure | Restart FRR with the new daemons
   ansible.builtin.meta: flush_handlers
 
-- name: Backup existing FRR configuration
-  ansible.builtin.include_tasks: backup_config.yml
-  when: frr_backup_config | bool
+- name: Configure | Back up the current configuration
+  ansible.builtin.import_tasks: backup.yml
+  when:
+    - frrouting_backup_config | bool
+    - not frrouting_check_mode_fresh
 
-- name: Enable integrated config
+- name: Configure | Enable the integrated configuration
   ansible.builtin.lineinfile:
     create: true
     path: /etc/frr/vtysh.conf
     regexp: '^(no)?\s?service integrated-vtysh-config$'
     line: "service integrated-vtysh-config"
     mode: "0640"
-  notify: Reload frr
+  notify:
+    - Reload frr
+  when: not frrouting_check_mode_fresh
 
-- name: Write down integrated config
+# vtysh -C checks the rendered file before it replaces the current one, so a
+# syntax error leaves the running configuration alone. The diff is always
+# shown: a routing change is worth seeing in the run output.
+- name: Configure | Write the integrated configuration
   ansible.builtin.template:
     src: frr.conf.j2
-    dest: "{{ frr_integrated_config_path }}"
+    dest: "{{ frrouting_integrated_config_path }}"
     owner: frr
     group: frr
     mode: "0640"
     validate: /usr/bin/vtysh -C -f %s
-  notify: Reload frr
-  # Always show config diffs to improve visibility of changes
+  notify:
+    - Reload frr
   diff: true
+  when: not frrouting_check_mode_fresh

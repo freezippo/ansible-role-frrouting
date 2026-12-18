@@ -3,6 +3,9 @@
 
   Generates FRRouting OSPF configuration from structured variables.
   Supports multi-area OSPF, passive interfaces, redistribution, and stub areas.
+
+  This file renders nothing by itself (it is only imported), so it carries no
+  "Managed by Ansible" line; frr.conf.j2, which imports it, does.
 #}
 
 {% macro ospf_structured_config(ospf) %}
@@ -13,8 +16,8 @@
 router ospf
 {% if ospf.router_id %}
  ospf router-id {{ ospf.router_id }}
-{% elif ansible_default_ipv4.address is defined %}
- ospf router-id {{ ansible_default_ipv4.address }}
+{% elif (ansible_facts | default({})).get('default_ipv4', {}).get('address') %}
+ ospf router-id {{ ansible_facts['default_ipv4']['address'] }}
 {% endif %}
 {% if ospf.reference_bandwidth is defined %}
  auto-cost reference-bandwidth {{ ospf.reference_bandwidth }}

@@ -13,18 +13,26 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-- name: Validate repo config is deb822 format
-  vars:
-    _repo_check: "{{ frr_repos | selectattr('repo', 'defined') | map(attribute='repo') }}"
+- name: Install apt | Assert the repositories are in deb822 format
   ansible.builtin.assert:
-    that: _repo_check | length == 0
-    fail_msg: "The following repository definitions must be updated to deb822 format {{ _repo_check }}"
+    that: legacy_repos | length == 0
+    fail_msg: "The following repository definitions must be updated to deb822 format {{ legacy_repos }}"
+    quiet: true
+  vars:
+    legacy_repos: "{{ frrouting_repos | selectattr('repo', 'defined') | map(attribute='repo') }}"
 
-- name: Ensure python3-debian package is available
+- name: Install apt | Install python3-debian for deb822_repository
   ansible.builtin.apt:
     name: python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: frrouting_python3_debian
+  until: frrouting_python3_debian is success
+  retries: 5
+  delay: 2
 
-- name: Manage apt repositories
+- name: Install apt | Write the apt repositories
   ansible.builtin.deb822_repository:
     allow_downgrade_to_insecure: "{{ item.allow_downgrade_to_insecure | default(omit) }}"
     allow_insecure: "{{ item.allow_insecure | default(omit) }}"
@@ -48,7 +56,7 @@
     trusted: "{{ item.trusted | default(omit) }}"
     types: "{{ item.types | default(omit) }}"
     uris: "{{ item.uris | default(omit) }}"
-  loop: "{{ frr_repos }}"
+  loop: "{{ frrouting_repos }}"
   loop_control:
     label: "{{ loop_label | to_json }}"
   vars:
@@ -57,14 +65,17 @@
       uris: "{{ item.uris | default('') }}"
       state: "{{ item.state | default('present') }}"
       suites: "{{ item.suites | default('') }}"
-  register: _manage_apt_repositories
+  register: frrouting_repo_change
+  # The module needs python3-debian, which check mode only planned above.
+  when: not ansible_check_mode or frrouting_python3_debian is not changed
 
-- name: Update Apt cache  # noqa: no-handler
+# Not a handler: the package installation right after needs the new index.
+- name: Install apt | Refresh the apt cache after a repository change  # noqa: no-handler
   ansible.builtin.apt:
     update_cache: true
-  when: _manage_apt_repositories is changed
-  register: _update_apt_cache
-  until: _update_apt_cache  is success
+  when: frrouting_repo_change is changed
+  register: frrouting_apt_cache
+  until: frrouting_apt_cache is success
   changed_when: false
   retries: 5
   delay: 2
