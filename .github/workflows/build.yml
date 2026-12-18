@@ -1,0 +1,88 @@
+---
+name: CI
+
+"on":
+  pull_request:
+  push:
+    branches:
+      - master
+      - main
+  schedule:
+    - cron: "0 6 * * 3"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install test dependencies.
+        run: pip3 install 'ansible-core>=2.21' yamllint ansible-lint netaddr
+
+      - name: Lint code.
+        run: |
+          yamllint .
+          ansible-lint
+
+  molecule:
+    needs:
+      - lint
+    name: "${{ matrix.scenario }} (${{ matrix.image }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        # Tags of freezippo/ansible-images. FRR publishes EL packages for
+        # x86_64 only, which the GitHub runners are.
+        image:
+          - debian12
+          - debian13
+          - ubuntu-2204
+          - ubuntu-2404
+          - centos9
+          - centos10
+        scenario:
+          - default
+          - os-matrix
+          - ospf
+          - multi-protocol
+          - upgrade
+          - validation
+    steps:
+      - name: Check out the codebase.
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install test dependencies.
+        run: pip3 install 'ansible-core>=2.21' molecule "molecule-plugins[docker]" docker netaddr
+
+      # ansible-core alone does not carry the collection the docker driver
+      # creates the containers with.
+      - name: Install the docker collection.
+        run: ansible-galaxy collection install community.docker
+
+      - name: Run Molecule tests.
+        run: molecule test -s ${{ matrix.scenario }}
+        env:
+          PY_COLORS: "1"
+          ANSIBLE_FORCE_COLOR: "1"
+          MOLECULE_IMAGE: ${{ matrix.image }}
