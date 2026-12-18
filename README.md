@@ -200,9 +200,8 @@ MOLECULE_IMAGE=ubuntu-2404 molecule test -s ospf
 ```
 
 The EL images only work on x86_64 hosts, so on Apple Silicon they run in CI only. GitHub Actions
-runs `os-matrix` on all six images and every other scenario on one of them for pull requests and
-pushes (11 jobs); the weekly schedule and a manual run (`workflow_dispatch`) take the full matrix
-of 36.
+runs `os-matrix` on all six images and every other scenario on one of them for pull requests
+(11 jobs); the weekly schedule and a manual run (`workflow_dispatch`) take the full matrix of 36.
 
 Check mode was run by hand with `molecule converge -- --check --diff` on a fresh and on a
 converged container.

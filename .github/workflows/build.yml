@@ -2,11 +2,9 @@
 name: CI
 
 "on":
+  # Pull requests carry the checks; master is covered by the weekly full run,
+  # so a push after the merge would only repeat what the pull request ran.
   pull_request:
-  push:
-    branches:
-      - master
-      - main
   schedule:
     - cron: "0 6 * * 3"
   workflow_dispatch:
@@ -39,10 +37,10 @@ jobs:
           yamllint .
           ansible-lint
 
-  # The full matrix is 36 jobs, too many for every push on free runners. Pull
-  # requests and pushes run os-matrix on all images and every other scenario
-  # on one (11 jobs); the weekly schedule and a manual run take the full
-  # matrix.
+  # The full matrix is 36 jobs, too many for every pull request on free
+  # runners. Pull requests run os-matrix on all images and every other
+  # scenario on one (11 jobs); the weekly schedule and a manual run take the
+  # full matrix.
   plan:
     name: Plan
     runs-on: ubuntu-latest
