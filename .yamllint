@@ -1,7 +1,11 @@
 ---
 extends: default
 ignore: |
-  .tox/
+  .ansible/
+  .cache/
+  roles/
+  tests/roles/
+  molecule/*/roles/
 rules:
   line-length:
     max: 120

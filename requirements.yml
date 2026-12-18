@@ -1,0 +1,9 @@
+---
+collections:
+  # ipv4 / ipaddr filters used by the input validation; they need the netaddr
+  # python library on the controller.
+  - name: ansible.utils
+    version: ">=2.0.0"
+  # modprobe, used for VLAN interfaces.
+  - name: community.general
+    version: ">=6.0.0"
