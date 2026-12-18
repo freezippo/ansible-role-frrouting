@@ -16,20 +16,17 @@
 - name: Installing frr
   hosts: all
   tasks:
-    - name: Wait after service restart
-      ansible.builtin.pause:
-        seconds: 10
-
-    - name: Ping vlans ip address
-      ansible.builtin.shell: |
-        set -e
-        ping -c2 "{{ hostvars[inventory_hostname]['ansible_facts']['eth1']['ipv4']['address'] }}"
+    # Poll instead of sleeping: the session needs a few seconds after the
+    # restart, and a fixed pause is either too short or wasted time.
+    - name: Wait for the BGP session to be established
+      ansible.builtin.command: "vtysh -c 'show bgp summary json'"
+      register: _frr_bgp_state
       changed_when: false
-      register: _ping_vlan
-      until: _ping_vlan is success
-      retries: 5
-      delay: 10
-      when: inventory_hostname == 'primary'
+      retries: 30
+      delay: 2
+      until: >-
+        (_frr_bgp_state.stdout | from_json).ipv4Unicast.peers.values()
+        | selectattr('state', 'equalto', 'Established') | list | length > 0
 
     - name: Check service state
       ansible.builtin.service_facts:
@@ -44,15 +41,19 @@
       register: _frr_get_summary
       changed_when: false
 
+    # The prefix arrives a moment after the session comes up.
     - name: Get routes
       ansible.builtin.command: "vtysh -c 'show ip route'"
       register: _frr_get_routes
       changed_when: false
+      retries: 15
+      delay: 2
+      until: inventory_hostname != 'secondary' or '192.168.2.0/24' in _frr_get_routes.stdout
 
     - name: Fail if we're missing static routes
       ansible.builtin.fail:
         msg: "We can't find route {{ item }}"
-      with_items: "{{ frr_staticd_routes }}"
+      loop: "{{ frrouting_staticd_routes }}"
       when:
         - inventory_hostname == 'primary'
         - item.split(' ')[-1] not in _frr_get_routes.stdout

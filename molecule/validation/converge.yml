@@ -1,5 +1,7 @@
 ---
 - name: Deploy baseline valid configuration
   hosts: validator
-  roles:
-    - role: ansible-role-frrouting
+  tasks:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"

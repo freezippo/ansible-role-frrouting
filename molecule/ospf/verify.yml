@@ -2,10 +2,6 @@
 - name: Verify OSPF routing
   hosts: routers
   tasks:
-    - name: Wait for OSPF convergence
-      ansible.builtin.pause:
-        seconds: 20
-
     - name: Check FRR service is running
       ansible.builtin.service_facts:
 
@@ -26,10 +22,19 @@
           - "'ospfd' in daemon_status.stdout"
         fail_msg: "OSPF daemon not running"
 
+    # On a broadcast segment adjacencies sit in 2-Way until the DR election
+    # completes, which only happens after the OSPF wait timer expires - one
+    # dead interval, 40s by default. Poll instead of pausing for a fixed time
+    # shorter than that, otherwise this check races the protocol.
     - name: Get OSPF neighbor status
       ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
       register: ospf_neighbors
       changed_when: false
+      retries: 30
+      delay: 5
+      until:
+        - "'Full' in ospf_neighbors.stdout"
+        - "'2-Way' not in ospf_neighbors.stdout"
 
     - name: Display OSPF neighbors for debugging
       ansible.builtin.debug:
@@ -50,10 +55,15 @@
       ansible.builtin.debug:
         var: ospf_interfaces.stdout_lines
 
+    # SPF runs shortly after the adjacencies come up, so the routing table is
+    # briefly empty even once every neighbour is Full.
     - name: Get OSPF routes
       ansible.builtin.command: vtysh -c 'show ip route ospf'
       register: ospf_routes
       changed_when: false
+      retries: 20
+      delay: 5
+      until: ospf_routes.stdout | length > 0
 
     - name: Display OSPF routes
       ansible.builtin.debug:
@@ -96,9 +106,9 @@
     - name: Check router has expected router-id
       ansible.builtin.assert:
         that:
-          - "frr_ospf.router_id in ospf_info.stdout"
+          - "frrouting_ospf.router_id in ospf_info.stdout"
         fail_msg: "Router-id not configured correctly"
-      when: frr_ospf.router_id is defined
+      when: frrouting_ospf.router_id is defined
 
 - name: Test stub area configuration on ospf-r3
   hosts: ospf-r3

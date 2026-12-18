@@ -6,89 +6,87 @@
     - name: Test 1 - BGP config wrong type (string instead of list)
       block:
         - name: Attempt to import role with invalid BGP config type
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_bgpd_enable: true
-            frr_bgpd_config: "this should be a list"
+            frrouting_bgpd_enable: true
+            frrouting_bgpd_config: "this should be a list"
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
-              - "'must be a list' in ansible_failed_result.msg"
+              - "'must be lists' in ansible_failed_result.msg"
             fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
             success_msg: "✓ Test 1 passed: BGP config type validation works"
 
     - name: Test 2 - Static routes wrong type (dict instead of list)
       block:
         - name: Attempt to import role with invalid static routes type
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_staticd_routes:
+            frrouting_staticd_routes:
               invalid: "should be list"
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
-              - "'must be a list' in ansible_failed_result.msg"
+              - "'must be lists' in ansible_failed_result.msg"
             fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
             success_msg: "✓ Test 2 passed: Static routes type validation works"
 
     - name: Test 3 - OSPF config wrong type (not a dict)
       block:
-        - name: Attempt to import role with invalid OSPF config type
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+        - name: Attempt to import role with a list as OSPF config
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_ospf:
-              enabled: true
-              invalid_list:
-                - "this should be dict structure"
+            frrouting_ospf:
+              - "this should be a dict"
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
-              - ansible_failed_result is defined
-            fail_msg: "Expected validation to fail"
+              - "'frrouting_ospf must be a dictionary' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
             success_msg: "✓ Test 3 passed: OSPF config type validation works"
 
     - name: Test 4 - Invalid OSPF router-id format
       block:
         - name: Attempt to import role with invalid router-id
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_ospf:
+            frrouting_ospf:
               enabled: true
               router_id: "not-an-ip-address"
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
               - "'must be valid IPv4' in ansible_failed_result.msg"
             fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
@@ -97,52 +95,56 @@
     - name: Test 5 - Invalid OSPF network CIDR notation
       block:
         - name: Attempt to import role with bad CIDR notation
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_ospf:
+            frrouting_ospf:
               enabled: true
               networks:
-                - network: "10.0.0.0"
+                - network: "10.0.0.300/24"
                   area: 0.0.0.0
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
-              - ansible_failed_result is defined
-              - ansible_failed_result.msg is defined
-            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+              # A looped assert reports per item; the top level only says
+              # "One or more items failed".
+              - >-
+                ansible_failed_result.results | default([])
+                | selectattr('msg', 'defined') | map(attribute='msg')
+                | select('search', 'must be valid CIDR') | list | length > 0
+            fail_msg: "Error message not helpful: {{ ansible_failed_result }}"
             success_msg: "✓ Test 5 passed: OSPF network CIDR validation works"
 
     - name: Test 6 - OSPF process_id out of range
       block:
         - name: Attempt to import role with process_id out of range
-          import_role:
-            name: ansible-role-frrouting
-            tasks_from: validate_config.yml
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
           vars:
-            frr_ospf:
+            frrouting_ospf:
               enabled: true
               process_id: 99999
 
         - name: Fail if validation didn't catch the error
-          fail:
+          ansible.builtin.fail:
             msg: "Validation should have failed but didn't"
 
       rescue:
         - name: Verify error message is helpful
-          assert:
+          ansible.builtin.assert:
             that:
               - "'must be between 1-65535' in ansible_failed_result.msg"
             fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
             success_msg: "✓ Test 6 passed: OSPF process_id range validation works"
 
     - name: All Phase 1 validation tests completed
-      debug:
+      ansible.builtin.debug:
         msg: "✓ All 6 Ansible variable validation tests passed"

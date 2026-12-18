@@ -1,52 +1,23 @@
 ---
-dependency:
-  name: galaxy
-
-driver:
-  name: docker
-
+# Single router with a BGP configuration and no peer, as a quick check that
+# the role installs and configures FRR on a distribution. The distribution is
+# picked with MOLECULE_IMAGE; CI runs this scenario on every image.
 platforms:
-  # Debian Bookworm (Debian family)
-  - name: debian-bookworm
+  - name: frr-${MOLECULE_IMAGE:-debian13}
     groups:
       - frr_routers
-    image: "quay.io/gotmax23/debian-systemd:bookworm"
-    command: ""
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
-
-  # Ubuntu 24.04 (Debian family)
-  - name: ubuntu-2404
-    groups:
-      - frr_routers
-    image: "quay.io/gotmax23/ubuntu-systemd:24.04"
-    command: ""
-    privileged: true
-    pre_build_image: true
-
-  # Rocky Linux 9 (RedHat family)
-  # NOTE: Rocky Linux testing requires x86_64 architecture
-  # FRR packages not available for ARM64 on EL9
-  # Uncomment to test on x86_64 systems:
-  # - name: rocky-9
-  #   groups:
-  #     - frr_routers
-  #   image: "geerlingguy/docker-rockylinux9-ansible:latest"
-  #   command: ""
-  #   privileged: true
-  #   pre_build_image: true
-  #   volumes:
-  #     - /sys/fs/cgroup:/sys/fs/cgroup:rw
-  #   cgroupns_mode: host
 
 provisioner:
-  name: ansible
-  env:
-    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
   inventory:
     group_vars:
       frr_routers:
-        # Simple BGP configuration to test role works on all platforms
         frr_bgpd_enable: true
         frr_bgpd_config:
           - "router bgp 65000"
@@ -56,11 +27,7 @@ provisioner:
           - " address-family ipv4 unicast"
           - "  neighbor 10.0.1.1 activate"
           - " exit-address-family"
-
-  playbooks:
-    prepare: prepare.yml
-    converge: converge.yml
-    verify: verify.yml
-
-verifier:
-  name: ansible
+        # VLAN interfaces are only supported on Debian (ifupdown).
+        frr_vlans: >-
+          {{ [{'vlan-raw-device': 'eth0', 'id': 100, 'address': '192.0.2.1', 'netmask': '255.255.255.0'}]
+             if ansible_facts['distribution'] == 'Debian' else [] }}

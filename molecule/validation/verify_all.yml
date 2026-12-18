@@ -1,0 +1,9 @@
+---
+- name: Input validation
+  ansible.builtin.import_playbook: validate_input.yml
+
+- name: Deployment validation
+  ansible.builtin.import_playbook: validate_deployment.yml
+
+- name: Final state
+  ansible.builtin.import_playbook: verify.yml

@@ -3,10 +3,6 @@
 - name: Verify daemon health
   hosts: routers
   tasks:
-    - name: Wait for protocols to converge
-      ansible.builtin.pause:
-        seconds: 30
-
     - name: Check FRR service is running
       ansible.builtin.service_facts:
 
@@ -37,7 +33,7 @@
       ansible.builtin.assert:
         that:
           - "'bgpd' in daemon_status.stdout"
-          - "'ospfd' not in daemon_status.stdout or 'ospfd' in daemon_status.stdout"
+          - "'ospfd' not in daemon_status.stdout"
         fail_msg: "upstream-isp should run bgpd only"
 
 - name: Verify edge router daemons
@@ -67,7 +63,7 @@
       ansible.builtin.assert:
         that:
           - "'ospfd' in daemon_status.stdout"
-          - "'bgpd' not in daemon_status.stdout or 'bgpd' in daemon_status.stdout"
+          - "'bgpd' not in daemon_status.stdout"
         fail_msg: "internal-r1 should run ospfd only"
 
 # Phase 2: Protocol Adjacencies
@@ -87,6 +83,9 @@
       ansible.builtin.command: vtysh -c 'show ip bgp neighbors 10.50.0.2'
       register: bgp_neighbor
       changed_when: false
+      retries: 30
+      delay: 2
+      until: "'BGP state = Established' in bgp_neighbor.stdout"
 
     - name: Verify BGP peer established
       ansible.builtin.assert:
@@ -101,6 +100,11 @@
       ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
       register: ospf_neighbors
       changed_when: false
+      retries: 30
+      delay: 5
+      until:
+        - "'Full' in ospf_neighbors.stdout"
+        - "'2-Way' not in ospf_neighbors.stdout"
 
     - name: Display OSPF neighbors
       ansible.builtin.debug:
@@ -120,6 +124,9 @@
       ansible.builtin.command: vtysh -c 'show ip bgp'
       register: bgp_routes
       changed_when: false
+      retries: 15
+      delay: 2
+      until: "'0.0.0.0/0' in bgp_routes.stdout"
 
     - name: Display BGP routes
       ansible.builtin.debug:
@@ -153,6 +160,9 @@
       ansible.builtin.command: vtysh -c 'show ip route'
       register: routing_table
       changed_when: false
+      retries: 20
+      delay: 3
+      until: "'O   0.0.0.0/0' in routing_table.stdout"
 
     - name: Display routing table
       ansible.builtin.debug:
@@ -183,7 +193,7 @@
     - name: Verify no BGP routes on internal router
       ansible.builtin.assert:
         that:
-          - "'B' not in routing_table.stdout or 'O' in routing_table.stdout"
+          - routing_table.stdout_lines | select('match', '^B') | list | length == 0
         fail_msg: "Internal router should not have BGP routes"
 
 # Phase 4: End-to-End Connectivity

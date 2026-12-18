@@ -3,11 +3,11 @@
   hosts: upgrade-router
   tasks:
     - name: Apply Step 1 configuration
-      include_role:
-        name: ansible-role-frrouting
+      ansible.builtin.include_role:
+        name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
       vars:
-        frr_bgpd_enable: true
-        frr_bgpd_config:
+        frrouting_bgpd_enable: true
+        frrouting_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.1"
           - " no bgp ebgp-requires-policy"

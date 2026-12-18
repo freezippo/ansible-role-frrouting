@@ -1,18 +1,14 @@
 ---
-dependency:
-  name: galaxy
-  # options:
-  #   requirements-file: requirements.yml
-  #   role-file: requirements.yml
-driver:
-  name: docker
 platforms:
   - name: primary
     groups:
       - frr
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:trixie}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: frr
@@ -28,25 +24,24 @@ platforms:
   - name: secondary
     groups:
       - frr
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:trixie}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: frr
         ipv4_address: 172.23.0.3
 provisioner:
   name: ansible
-  env:
-    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
-  lint:
-    name: ansible-lint
   inventory:
     host_vars:
       primary:
-        frr_staticd_routes:
+        frrouting_staticd_routes:
           - ip route 10.0.0.0/24 192.168.2.10
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - router bgp 1234
           - "bgp router-id 172.23.0.2"
           - "neighbor 172.23.0.3 remote-as 5678"
@@ -57,7 +52,7 @@ provisioner:
           - ip prefix-list pl-allowed-adv seq 5 permit 192.168.2.0/24
           - ip prefix-list pl-allowed-adv seq 10 deny any
       secondary:
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - router bgp 5678
           - "bgp router-id 172.23.0.3"
           - "neighbor 172.23.0.2 remote-as 1234"
@@ -70,9 +65,6 @@ provisioner:
   playbooks:
     prepare: ../../tests/prepare.yml
     converge: ../../tests/test.yml
-    verify: .../../tests/verify.yml
-  config_options:
-    defaults:
-      inject_facts_as_vars: false
+    verify: ../../tests/verify.yml
 scenario:
   name: default

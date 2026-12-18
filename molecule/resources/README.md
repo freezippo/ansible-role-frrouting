@@ -10,12 +10,12 @@ Reusable verification tasks for testing the FRRouting Ansible role.
 
 | Helper Task | Purpose | Required Variables |
 |------------|---------|-------------------|
-| `frr_service` | Verify FRR service is running | None |
-| `frr_health` | Verify FRR responds to vtysh commands | None |
-| `frr_config_syntax` | Validate config file syntax | None |
-| `frr_backup` | Verify backup directory and files exist | None |
-| `frr_daemon` | Verify specific daemon is running | `daemon_name` |
-| `frr_config_contains` | Verify config contains pattern | `config_pattern` |
+| `frrouting_service` | Verify FRR service is running | None |
+| `frrouting_health` | Verify FRR responds to vtysh commands | None |
+| `frrouting_config_syntax` | Validate config file syntax | None |
+| `frrouting_backup` | Verify backup directory and files exist | None |
+| `frrouting_daemon` | Verify specific daemon is running | `daemon_name` |
+| `frrouting_config_contains` | Verify config contains pattern | `config_pattern` |
 
 ### Usage
 
@@ -27,35 +27,35 @@ Include helpers in your scenario's `verify.yml`:
   hosts: all
   tasks:
     # Verify FRR service is running
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_service
+        verify_task: frrouting_service
 
     # Verify FRR health
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_health
+        verify_task: frrouting_health
 
     # Verify config syntax
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_config_syntax
+        verify_task: frrouting_config_syntax
 
     # Verify backup system
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_backup
+        verify_task: frrouting_backup
 
     # Verify BGP daemon is running
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_daemon
+        verify_task: frrouting_daemon
         daemon_name: bgpd
 
     # Verify configuration contains specific text
-    - include_tasks: ../resources/verify_helpers.yml
+    - include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_config_contains
+        verify_task: frrouting_config_contains
         config_pattern: "router bgp 65000"
 ```
 
@@ -67,19 +67,19 @@ Include helpers in your scenario's `verify.yml`:
   hosts: all
   tasks:
     - name: Run all standard FRR verifications
-      include_tasks: ../resources/verify_helpers.yml
+      include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
         verify_task: "{{ item }}"
       loop:
-        - frr_service
-        - frr_health
-        - frr_config_syntax
-        - frr_backup
+        - frrouting_service
+        - frrouting_health
+        - frrouting_config_syntax
+        - frrouting_backup
 
     - name: Verify BGP daemon
-      include_tasks: ../resources/verify_helpers.yml
+      include_tasks: ../resources/tasks/verify_helpers.yml
       vars:
-        verify_task: frr_daemon
+        verify_task: frrouting_daemon
         daemon_name: bgpd
 ```
 
@@ -110,11 +110,11 @@ Each helper task uses when conditions to ensure:
 
 ### Variable Naming
 
-Helper internal variables use `_frr_` prefix to avoid conflicts:
-- `_frr_health_check`
-- `_frr_syntax_check`
-- `_frr_backup_dir`
-- `_frr_daemon_status`
-- `_frr_running_config`
+Helper internal variables use `frrouting_test_` prefix to avoid conflicts:
+- `frrouting_test_health_check`
+- `frrouting_test_syntax_check`
+- `frrouting_test_backup_dir`
+- `frrouting_test_daemon_status`
+- `frrouting_test_running_config`
 
 This prevents variable collisions with scenario-specific vars.

@@ -3,48 +3,52 @@
   hosts: validator
   tasks:
     - name: Verify FRR configuration has valid syntax
-      command: vtysh -C -f /etc/frr/frr.conf
+      ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
       changed_when: false
 
     - name: Check FRR service is running
-      systemd:
+      ansible.builtin.systemd:
         name: frr
         state: started
       check_mode: true
-      register: frr_status
-      failed_when: frr_status.changed
+      register: frrouting_status
+      failed_when: frrouting_status.changed
 
     - name: Verify backup directory exists
-      stat:
+      ansible.builtin.stat:
         path: /var/backups/frr
       register: backup_dir
       failed_when: not backup_dir.stat.exists or not backup_dir.stat.isdir
 
     - name: Find backup files
-      find:
+      ansible.builtin.find:
         paths: /var/backups/frr
         patterns: "frr.conf.*"
       register: backups
 
     - name: Verify at least one backup exists
-      assert:
+      ansible.builtin.assert:
         that:
           - backups.matched > 0
         fail_msg: "No backup files found in /var/backups/frr"
         success_msg: "Found {{ backups.matched }} backup file(s)"
 
     - name: Get latest backup file
-      shell: ls -t /var/backups/frr/frr.conf.* | head -1
+      ansible.builtin.shell: |
+        set -o pipefail
+        ls -t /var/backups/frr/frr.conf.* | head -1
+      args:
+        executable: /bin/bash
       register: latest_backup
       changed_when: false
       failed_when: latest_backup.stdout == ""
 
     - name: Verify latest backup has valid syntax
-      command: vtysh -C -f {{ latest_backup.stdout }}
+      ansible.builtin.command: vtysh -C -f {{ latest_backup.stdout }}
       changed_when: false
 
     - name: Verify required daemons are running
-      command: vtysh -c 'show daemons'
+      ansible.builtin.command: vtysh -c 'show daemons'
       register: daemons
       changed_when: false
       failed_when: >
@@ -53,19 +57,19 @@
         'zebra' not in daemons.stdout
 
     - name: Verify BGP daemon is operational
-      command: vtysh -c 'show ip bgp summary'
+      ansible.builtin.command: vtysh -c 'show ip bgp summary'
       register: bgp_summary
       changed_when: false
       failed_when: bgp_summary.rc != 0
 
     - name: Verify OSPF daemon is operational
-      command: vtysh -c 'show ip ospf neighbor'
+      ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
       register: ospf_neighbors
       changed_when: false
       failed_when: ospf_neighbors.rc != 0
 
     - name: Display final verification success
-      debug:
+      ansible.builtin.debug:
         msg: |
           ✓ All verification checks passed:
           - FRR configuration valid

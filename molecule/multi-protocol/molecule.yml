@@ -1,15 +1,14 @@
 ---
-dependency:
-  name: galaxy
-driver:
-  name: docker
 platforms:
   - name: upstream-isp
     groups:
       - routers
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:bookworm}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: bgp-peering
@@ -22,9 +21,12 @@ platforms:
   - name: edge-r1
     groups:
       - routers
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:bookworm}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: bgp-peering
@@ -39,9 +41,12 @@ platforms:
   - name: edge-r2
     groups:
       - routers
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:bookworm}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: bgp-peering
@@ -52,9 +57,12 @@ platforms:
   - name: internal-r1
     groups:
       - routers
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:bookworm}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: ospf-backbone
@@ -62,13 +70,10 @@ platforms:
 
 provisioner:
   name: ansible
-  env:
-    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
-    DOCKER_HOST: "unix:///Users/user/.docker/run/docker.sock"
   inventory:
     host_vars:
       upstream-isp:
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - "router bgp 65000"
           - " bgp router-id 10.0.0.254"
           - " no bgp ebgp-requires-policy"
@@ -79,11 +84,11 @@ provisioner:
           - "  neighbor 10.50.0.10 activate"
           - "  neighbor 10.50.0.11 activate"
           - " exit-address-family"
-        frr_staticd_routes:
+        frrouting_staticd_routes:
           - "ip route 0.0.0.0/0 Null0"
 
       edge-r1:
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.1"
           - " no bgp ebgp-requires-policy"
@@ -91,7 +96,7 @@ provisioner:
           - " address-family ipv4 unicast"
           - "  neighbor 10.50.0.2 activate"
           - " exit-address-family"
-        frr_ospf:
+        frrouting_ospf:
           enabled: true
           router_id: 10.0.0.1
           networks:
@@ -103,7 +108,7 @@ provisioner:
           log_adjacency_changes: true
 
       edge-r2:
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - "router bgp 65001"
           - " bgp router-id 10.0.0.2"
           - " no bgp ebgp-requires-policy"
@@ -111,7 +116,7 @@ provisioner:
           - " address-family ipv4 unicast"
           - "  neighbor 10.50.0.2 activate"
           - " exit-address-family"
-        frr_ospf:
+        frrouting_ospf:
           enabled: true
           router_id: 10.0.0.2
           networks:
@@ -123,7 +128,7 @@ provisioner:
           log_adjacency_changes: true
 
       internal-r1:
-        frr_ospf:
+        frrouting_ospf:
           enabled: true
           router_id: 10.0.0.3
           networks:
@@ -135,6 +140,3 @@ provisioner:
     converge: converge.yml
     prepare: prepare.yml
     verify: verify.yml
-
-verifier:
-  name: ansible

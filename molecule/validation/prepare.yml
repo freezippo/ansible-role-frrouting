@@ -1,11 +1,3 @@
 ---
-- name: Prepare test environment
-  hosts: validator
-  tasks:
-    - name: Install required packages
-      ansible.builtin.apt:
-        name:
-          - iproute2
-          - iputils-ping
-        state: present
-        update_cache: true
+- name: Prepare
+  ansible.builtin.import_playbook: ../../tests/prepare.yml
