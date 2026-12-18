@@ -9,6 +9,7 @@ name: CI
       - main
   schedule:
     - cron: "0 6 * * 3"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -38,31 +39,57 @@ jobs:
           yamllint .
           ansible-lint
 
+  # The full matrix is 36 jobs, too many for every push on free runners. Pull
+  # requests and pushes run os-matrix on all images and every other scenario
+  # on one (11 jobs); the weekly schedule and a manual run take the full
+  # matrix.
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.plan.outputs.include }}
+    steps:
+      - name: Pick the scenarios and images for this event.
+        id: plan
+        shell: python
+        env:
+          FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          import json, os
+
+          # Tags of freezippo/ansible-images. FRR publishes EL packages for
+          # x86_64 only, which the GitHub runners are.
+          images = ["debian12", "debian13", "ubuntu-2204", "ubuntu-2404", "centos9", "centos10"]
+          # Scenario and the image it runs on outside the full matrix.
+          scenarios = {
+              "os-matrix": None,
+              "default": "centos9",
+              "ospf": "ubuntu-2404",
+              "multi-protocol": "debian12",
+              "upgrade": "centos10",
+              "validation": "debian13",
+          }
+          full = os.environ["FULL"] == "true"
+          include = [
+              {"scenario": s, "image": i}
+              for s, one in scenarios.items()
+              for i in images
+              if full or one is None or i == one
+          ]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"include={json.dumps(include)}\n")
+
   molecule:
     needs:
       - lint
+      - plan
     name: "${{ matrix.scenario }} (${{ matrix.image }})"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
-        # Tags of freezippo/ansible-images. FRR publishes EL packages for
-        # x86_64 only, which the GitHub runners are.
-        image:
-          - debian12
-          - debian13
-          - ubuntu-2204
-          - ubuntu-2404
-          - centos9
-          - centos10
-        scenario:
-          - default
-          - os-matrix
-          - ospf
-          - multi-protocol
-          - upgrade
-          - validation
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
     steps:
       - name: Check out the codebase.
         uses: actions/checkout@v4
