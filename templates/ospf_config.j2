@@ -1,0 +1,47 @@
+{#
+  OSPF Configuration Template Macro
+
+  Generates FRRouting OSPF configuration from structured variables.
+  Supports multi-area OSPF, passive interfaces, redistribution, and stub areas.
+
+  This file renders nothing by itself (it is only imported), so it carries no
+  "Managed by Ansible" line; frr.conf.j2, which imports it, does.
+#}
+
+{% macro ospf_structured_config(ospf) %}
+{% if ospf.enabled | default(false) %}
+!
+! OSPF Configuration (structured)
+!
+router ospf
+{% if ospf.router_id %}
+ ospf router-id {{ ospf.router_id }}
+{% elif (ansible_facts | default({})).get('default_ipv4', {}).get('address') %}
+ ospf router-id {{ ansible_facts['default_ipv4']['address'] }}
+{% endif %}
+{% if ospf.reference_bandwidth is defined %}
+ auto-cost reference-bandwidth {{ ospf.reference_bandwidth }}
+{% endif %}
+{% if ospf.log_adjacency_changes | default(true) %}
+ log-adjacency-changes
+{% endif %}
+{% for network in ospf.networks | default([]) %}
+ network {{ network.network }} area {{ network.area }}
+{% endfor %}
+{% for iface in ospf.passive_interfaces | default([]) %}
+ passive-interface {{ iface }}
+{% endfor %}
+{% for redist in ospf.redistribute | default([]) %}
+ redistribute {{ redist.protocol }}{% if redist.route_map is defined %} route-map {{ redist.route_map }}{% endif %}
+
+{% endfor %}
+{% if ospf.default_information | default(false) %}
+ default-information originate{% if ospf.default_information_always | default(false) %} always{% endif %}{% if ospf.default_information_metric is defined %} metric {{ ospf.default_information_metric }}{% endif %}
+
+{% endif %}
+!
+{% for area in ospf.areas | default([]) %}
+ area {{ area.id }} {% if area.type == 'stub' %}stub{% if area.no_summary | default(false) %} no-summary{% endif %}{% elif area.type == 'nssa' %}nssa{% endif %}
+{% endfor %}
+{% endif %}
+{% endmacro %}

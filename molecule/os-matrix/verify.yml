@@ -1,0 +1,76 @@
+---
+- name: Verify FRR role works across all OS platforms
+  hosts: all
+  tasks:
+    - name: Display platform information
+      ansible.builtin.debug:
+        msg: >-
+          Testing on {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version']
+          }} ({{ ansible_facts['os_family'] }} family)
+
+    # Use shared verification helpers for standard checks
+    - name: Verify FRR service is running
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_service
+
+    - name: Verify FRR health check
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_health
+
+    - name: Display platform-specific success
+      ansible.builtin.debug:
+        msg: "✓ FRR operational on {{ ansible_facts['distribution'] }}"
+
+    - name: Verify BGP daemon is running
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_daemon
+        daemon_name: bgpd
+
+    - name: Verify BGP router configuration
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_config_contains
+        config_pattern: "router bgp 65000"
+
+    - name: Verify BGP router-id configuration
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_config_contains
+        config_pattern: "bgp router-id 10.0.0.1"
+
+    - name: Verify configuration syntax
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_config_syntax
+
+    - name: Verify backup system
+      ansible.builtin.include_tasks: ../resources/tasks/verify_helpers.yml
+      vars:
+        verify_task: frrouting_backup
+
+    - name: Display platform verification complete
+      ansible.builtin.debug:
+        msg: "✓ All verifications passed on {{ ansible_facts['distribution'] }}"
+
+    - name: Read the VLAN interface
+      ansible.builtin.command: ip -d addr show eth0.100
+      changed_when: false
+      register: vlan_link
+      when: ansible_facts['distribution'] == 'Debian'
+
+    - name: Stat the 8021q boot configuration
+      ansible.builtin.stat:
+        path: /etc/modules-load.d/8021q.conf
+      register: vlan_modules_load
+      when: ansible_facts['distribution'] == 'Debian'
+
+    - name: Verify the VLAN interface is up with its address
+      ansible.builtin.assert:
+        that:
+          - "'vlan protocol 802.1Q id 100' in vlan_link.stdout"
+          - "'192.0.2.1/24' in vlan_link.stdout"
+          - vlan_modules_load.stat.exists
+      when: ansible_facts['distribution'] == 'Debian'

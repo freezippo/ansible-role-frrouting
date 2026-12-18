@@ -1,76 +1,70 @@
 ---
-dependency:
-  name: galaxy
-  # options:
-  #   requirements-file: requirements.yml
-  #   role-file: requirements.yml
-driver:
-  name: docker
 platforms:
   - name: primary
     groups:
       - frr
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:trixie}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: frr
-        ipv4_address: 172.18.0.2
+        ipv4_address: 172.23.0.2
       - name: noop
     docker_networks:
       - name: frr
         ipam_config:
-          - subnet: 172.18.0.0/16
+          - subnet: 172.23.0.0/16
       - name: noop
         ipam_config:
-          - subnet: 192.168.1.0/24
+          - subnet: 192.168.2.0/24
   - name: secondary
     groups:
       - frr
-    image: "${DOCKER_REGISTRY:-quay.io/gotmax23}/${DOCKER_IMAGE_TAG:-debian-systemd:trixie}"
-    command: ${DOCKER_COMMAND:-""}
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
     privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
     pre_build_image: true
     networks:
       - name: frr
-        ipv4_address: 172.18.0.3
+        ipv4_address: 172.23.0.3
 provisioner:
   name: ansible
-  lint:
-    name: ansible-lint
   inventory:
     host_vars:
       primary:
-        frr_staticd_routes:
-          - ip route 10.0.0.0/24 192.168.1.10
-        frr_bgpd_config:
+        frrouting_staticd_routes:
+          - ip route 10.0.0.0/24 192.168.2.10
+        frrouting_bgpd_config:
           - router bgp 1234
-          - "bgp router-id 172.18.0.2"
-          - "neighbor 172.18.0.3 remote-as 5678"
-          - network 192.168.1.0/24
+          - "bgp router-id 172.23.0.2"
+          - "neighbor 172.23.0.3 remote-as 5678"
+          - network 192.168.2.0/24
           - address-family ipv4 unicast
-          - "  neighbor 172.18.0.3 prefix-list pl-allowed-adv out"
+          - "  neighbor 172.23.0.3 prefix-list pl-allowed-adv out"
           - "exit-address-family"
-          - ip prefix-list pl-allowed-adv seq 5 permit 192.168.1.0/24
+          - ip prefix-list pl-allowed-adv seq 5 permit 192.168.2.0/24
           - ip prefix-list pl-allowed-adv seq 10 deny any
       secondary:
-        frr_bgpd_config:
+        frrouting_bgpd_config:
           - router bgp 5678
-          - "bgp router-id 172.18.0.3"
-          - "neighbor 172.18.0.2 remote-as 1234"
+          - "bgp router-id 172.23.0.3"
+          - "neighbor 172.23.0.2 remote-as 1234"
           - address-family ipv4 unicast
-          - "  neighbor 172.18.0.2 prefix-list pl-allowed-adv in"
+          - "  neighbor 172.23.0.2 prefix-list pl-allowed-adv in"
           - exit-address-family
-          - ip prefix-list pl-allowed-adv seq 5 permit 192.168.1.0/24
+          - ip prefix-list pl-allowed-adv seq 5 permit 192.168.2.0/24
           - ip prefix-list pl-allowed-adv seq 10 deny any
 
   playbooks:
     prepare: ../../tests/prepare.yml
     converge: ../../tests/test.yml
-    verify: .../../tests/verify.yml
-  config_options:
-    defaults:
-      inject_facts_as_vars: false
+    verify: ../../tests/verify.yml
 scenario:
   name: default

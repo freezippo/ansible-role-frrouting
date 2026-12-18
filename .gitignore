@@ -78,3 +78,10 @@ doc/source/.doctrees/
 
 # ignore fetched upper-contraints file while translation job
 upper-constraints.txt
+
+# Local tooling and test scaffolding
+.ansible/
+.omc/
+.python-version
+/roles/
+molecule/*/roles/

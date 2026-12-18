@@ -1,0 +1,123 @@
+---
+- name: Verify OSPF routing
+  hosts: routers
+  tasks:
+    - name: Check FRR service is running
+      ansible.builtin.service_facts:
+
+    - name: Verify FRR service state
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['frr.service'].state == 'running'
+        fail_msg: "FRR service is not running"
+
+    - name: Get OSPF daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify OSPF daemon is running
+      ansible.builtin.assert:
+        that:
+          - "'ospfd' in daemon_status.stdout"
+        fail_msg: "OSPF daemon not running"
+
+    # On a broadcast segment adjacencies sit in 2-Way until the DR election
+    # completes, which only happens after the OSPF wait timer expires - one
+    # dead interval, 40s by default. Poll instead of pausing for a fixed time
+    # shorter than that, otherwise this check races the protocol.
+    - name: Get OSPF neighbor status
+      ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
+      register: ospf_neighbors
+      changed_when: false
+      retries: 30
+      delay: 5
+      until:
+        - "'Full' in ospf_neighbors.stdout"
+        - "'2-Way' not in ospf_neighbors.stdout"
+
+    - name: Display OSPF neighbors for debugging
+      ansible.builtin.debug:
+        var: ospf_neighbors.stdout_lines
+
+    - name: Verify OSPF neighbors are in Full state
+      ansible.builtin.assert:
+        that:
+          - "'Full' in ospf_neighbors.stdout"
+        fail_msg: "OSPF neighbors not in Full state"
+
+    - name: Get OSPF interface information
+      ansible.builtin.command: vtysh -c 'show ip ospf interface'
+      register: ospf_interfaces
+      changed_when: false
+
+    - name: Display OSPF interfaces
+      ansible.builtin.debug:
+        var: ospf_interfaces.stdout_lines
+
+    # SPF runs shortly after the adjacencies come up, so the routing table is
+    # briefly empty even once every neighbour is Full.
+    - name: Get OSPF routes
+      ansible.builtin.command: vtysh -c 'show ip route ospf'
+      register: ospf_routes
+      changed_when: false
+      retries: 20
+      delay: 5
+      until: ospf_routes.stdout | length > 0
+
+    - name: Display OSPF routes
+      ansible.builtin.debug:
+        var: ospf_routes.stdout_lines
+
+    - name: Verify OSPF routes are learned
+      ansible.builtin.assert:
+        that:
+          - ospf_routes.stdout | length > 0
+        fail_msg: "No OSPF routes learned"
+
+    - name: Get OSPF database
+      ansible.builtin.command: vtysh -c 'show ip ospf database'
+      register: ospf_database
+      changed_when: false
+
+    - name: Display OSPF database
+      ansible.builtin.debug:
+        var: ospf_database.stdout_lines
+
+    - name: Verify configuration file syntax
+      ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
+      changed_when: false
+      register: syntax_check
+
+    - name: Config syntax should be valid
+      ansible.builtin.assert:
+        that:
+          - syntax_check.rc == 0
+        fail_msg: "FRR configuration has syntax errors"
+
+- name: Test router-specific OSPF configuration
+  hosts: routers
+  tasks:
+    - name: Verify router-id is set correctly
+      ansible.builtin.command: vtysh -c 'show ip ospf'
+      register: ospf_info
+      changed_when: false
+
+    - name: Check router has expected router-id
+      ansible.builtin.assert:
+        that:
+          - "frrouting_ospf.router_id in ospf_info.stdout"
+        fail_msg: "Router-id not configured correctly"
+      when: frrouting_ospf.router_id is defined
+
+- name: Test stub area configuration on ospf-r3
+  hosts: ospf-r3
+  tasks:
+    - name: Get OSPF area information
+      ansible.builtin.command: vtysh -c 'show ip ospf database'
+      register: ospf_db
+      changed_when: false
+
+    - name: Verify stub area configuration
+      ansible.builtin.debug:
+        msg: "Stub area verification - check OSPF database output above"

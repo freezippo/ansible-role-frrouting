@@ -1,0 +1,156 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Assertions only, so this file is safe in check mode. It is also imported on
+# its own (tasks_from: preflight.yml) on hosts without gathered facts, so
+# nothing here may need them unless the input it checks does.
+
+- name: Preflight | Report variables that were renamed
+  ansible.builtin.debug:
+    msg: >-
+      [DEPRECATION] {{ item }} was renamed to {{ item | regex_replace('^frr_', 'frrouting_') }}. The
+      old name still works and will be removed in the next major release.
+  loop: "{{ frrouting_renamed_vars }}"
+  when: lookup('ansible.builtin.varnames', '^' ~ item ~ '$') | length > 0
+
+# A dictionary passes "is sequence" in Jinja, so it is excluded explicitly.
+- name: Preflight | Assert the raw configuration lists are lists
+  ansible.builtin.assert:
+    that:
+      - frrouting_bgpd_config is sequence and frrouting_bgpd_config is not string
+      - frrouting_bgpd_config is not mapping
+      - frrouting_staticd_routes is sequence and frrouting_staticd_routes is not string
+      - frrouting_staticd_routes is not mapping
+      - frrouting_ospfd_config is sequence and frrouting_ospfd_config is not string
+      - frrouting_ospfd_config is not mapping
+    fail_msg: >-
+      frrouting_bgpd_config ({{ frrouting_bgpd_config | type_debug }}), frrouting_staticd_routes
+      ({{ frrouting_staticd_routes | type_debug }}) and frrouting_ospfd_config
+      ({{ frrouting_ospfd_config | type_debug }}) must be lists of configuration lines: a list
+      of strings, one line each, not a single string or a dictionary
+    quiet: true
+
+- name: Preflight | Assert the OSPF configuration is a dictionary
+  ansible.builtin.assert:
+    that:
+      - frrouting_ospf is mapping
+    fail_msg: >-
+      frrouting_ospf must be a dictionary (see defaults/main.yml for its keys), got
+      {{ frrouting_ospf | type_debug }}: {{ frrouting_ospf }}
+    quiet: true
+
+- name: Preflight | Assert the OSPF process id is in range
+  ansible.builtin.assert:
+    that:
+      - frrouting_ospf.process_id | default(1) | string is match('^\d+$')
+      - frrouting_ospf.process_id | default(1) | int > 0
+      - frrouting_ospf.process_id | default(1) | int < 65536
+    fail_msg: "OSPF process_id must be between 1-65535, got {{ frrouting_ospf.process_id | default(1) }}"
+    quiet: true
+  when: frrouting_ospf.enabled | default(false) | bool
+
+- name: Preflight | Assert the OSPF router id is an IPv4 address
+  ansible.builtin.assert:
+    that:
+      - (frrouting_ospf.router_id | ansible.utils.ipv4) != false
+    fail_msg: "OSPF router_id '{{ frrouting_ospf.router_id }}' must be valid IPv4 address"
+    quiet: true
+  when:
+    - frrouting_ospf.enabled | default(false) | bool
+    - frrouting_ospf.router_id | default('') | length > 0
+
+# ipaddr() returns False (not an empty value) for malformed input, so it is
+# compared against False rather than piped into length, which would raise a
+# TypeError instead of reporting fail_msg.
+- name: Preflight | Assert the OSPF networks are CIDR with an area
+  ansible.builtin.assert:
+    that:
+      - item.network is defined
+      - (item.network | string | ansible.utils.ipaddr('network/prefix')) != false
+      - item.area is defined
+    fail_msg: "OSPF network '{{ item.network | default('') }}' must be valid CIDR notation with area"
+    quiet: true
+  loop: "{{ frrouting_ospf.networks | default([]) }}"
+  loop_control:
+    label: "{{ item.network | default('undefined') }}"
+  when: frrouting_ospf.enabled | default(false) | bool
+
+- name: Preflight | Assert the package state and profile are known
+  ansible.builtin.assert:
+    that:
+      - frrouting_package_state in ['present', 'latest']
+      - frrouting_profile in ['traditional', 'datacenter']
+    fail_msg: >-
+      frrouting_package_state ('{{ frrouting_package_state }}') must be present or latest, and
+      frrouting_profile ('{{ frrouting_profile }}') traditional or datacenter
+    quiet: true
+
+# VLAN interfaces are rendered into /etc/network/interfaces.d and brought up
+# with ifupdown. Ubuntu manages its network with netplan instead, and
+# installing ifupdown there would fight it, so only Debian is supported.
+- name: Preflight | Assert VLAN interfaces are only declared on Debian
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+    fail_msg: >-
+      frrouting_vlans is only supported on Debian (ifupdown), but this host runs
+      {{ ansible_facts['distribution'] }}; configure the VLANs with netplan or nmcli instead
+    quiet: true
+  when: frrouting_vlans | length > 0
+
+- name: Preflight | Assert the VLAN entries are complete
+  ansible.builtin.assert:
+    that:
+      - item is mapping
+      - item['vlan-raw-device'] | default('') | length > 0
+      - item.id | default(0) | int > 0
+      - item.id | default(0) | int < 4095
+    fail_msg: >-
+      Each frrouting_vlans entry requires a 'vlan-raw-device' and an 'id' between 1 and 4094,
+      got {{ item }}
+    quiet: true
+  loop: "{{ frrouting_vlans }}"
+  loop_control:
+    label: "{{ item.id | default('undefined') }}"
+
+- name: Preflight | Assert the VLAN ids are unique
+  ansible.builtin.assert:
+    that:
+      - vlan_ids | length == vlan_ids | unique | length
+    fail_msg: "frrouting_vlans declares a VLAN more than once: {{ vlan_ids }}"
+    quiet: true
+  vars:
+    vlan_ids: >-
+      {{ frrouting_vlans | map(attribute='vlan-raw-device', default='')
+         | zip(frrouting_vlans | map(attribute='id', default=0)) | map('join', '.') | list }}
+  when: frrouting_vlans | length > 0
+
+- name: Preflight | Assert the architecture is packaged by FRR on EL
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['architecture'] == 'x86_64'
+    fail_msg: >-
+      rpm.frrouting.org only publishes x86_64 packages for Enterprise Linux,
+      this host is {{ ansible_facts['architecture'] }}
+    quiet: true
+  when: ansible_facts['os_family'] | default('') == 'RedHat'
+
+- name: Preflight | Assert the backup retention is a whole number
+  ansible.builtin.assert:
+    that:
+      - frrouting_backup_retain | string is match('^\d+$')
+    fail_msg: "frrouting_backup_retain must be a non-negative integer, got {{ frrouting_backup_retain }}"
+    quiet: true
+  when: frrouting_backup_config | bool

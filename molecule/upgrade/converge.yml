@@ -1,0 +1,17 @@
+---
+- name: Deploy initial BGP configuration (Step 1)
+  hosts: upgrade-router
+  tasks:
+    - name: Apply Step 1 configuration
+      ansible.builtin.include_role:
+        name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+      vars:
+        frrouting_bgpd_enable: true
+        frrouting_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - " exit-address-family"

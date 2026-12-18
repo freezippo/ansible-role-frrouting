@@ -1,0 +1,150 @@
+---
+- name: Phase 1 - Ansible Variable Validation Tests
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Test 1 - BGP config wrong type (string instead of list)
+      block:
+        - name: Attempt to import role with invalid BGP config type
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_bgpd_enable: true
+            frrouting_bgpd_config: "this should be a list"
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              - "'must be lists' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 1 passed: BGP config type validation works"
+
+    - name: Test 2 - Static routes wrong type (dict instead of list)
+      block:
+        - name: Attempt to import role with invalid static routes type
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_staticd_routes:
+              invalid: "should be list"
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              - "'must be lists' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 2 passed: Static routes type validation works"
+
+    - name: Test 3 - OSPF config wrong type (not a dict)
+      block:
+        - name: Attempt to import role with a list as OSPF config
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_ospf:
+              - "this should be a dict"
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              - "'frrouting_ospf must be a dictionary' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 3 passed: OSPF config type validation works"
+
+    - name: Test 4 - Invalid OSPF router-id format
+      block:
+        - name: Attempt to import role with invalid router-id
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_ospf:
+              enabled: true
+              router_id: "not-an-ip-address"
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              - "'must be valid IPv4' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 4 passed: OSPF router-id validation works"
+
+    - name: Test 5 - Invalid OSPF network CIDR notation
+      block:
+        - name: Attempt to import role with bad CIDR notation
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_ospf:
+              enabled: true
+              networks:
+                - network: "10.0.0.300/24"
+                  area: 0.0.0.0
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              # A looped assert reports per item; the top level only says
+              # "One or more items failed".
+              - >-
+                ansible_failed_result.results | default([])
+                | selectattr('msg', 'defined') | map(attribute='msg')
+                | select('search', 'must be valid CIDR') | list | length > 0
+            fail_msg: "Error message not helpful: {{ ansible_failed_result }}"
+            success_msg: "✓ Test 5 passed: OSPF network CIDR validation works"
+
+    - name: Test 6 - OSPF process_id out of range
+      block:
+        - name: Attempt to import role with process_id out of range
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: preflight.yml
+          vars:
+            frrouting_ospf:
+              enabled: true
+              process_id: 99999
+
+        - name: Fail if validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Validation should have failed but didn't"
+
+      rescue:
+        - name: Verify error message is helpful
+          ansible.builtin.assert:
+            that:
+              - "'must be between 1-65535' in ansible_failed_result.msg"
+            fail_msg: "Error message not helpful: {{ ansible_failed_result.msg }}"
+            success_msg: "✓ Test 6 passed: OSPF process_id range validation works"
+
+    - name: All Phase 1 validation tests completed
+      ansible.builtin.debug:
+        msg: "✓ All 6 Ansible variable validation tests passed"

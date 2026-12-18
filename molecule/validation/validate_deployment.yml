@@ -1,0 +1,138 @@
+---
+- name: Phase 2 - FRR Syntax and Runtime Validation Tests
+  hosts: validator
+  tasks:
+    # Capture baseline state after converge.yml ran
+    - name: Get baseline config file stat
+      ansible.builtin.stat:
+        path: /etc/frr/frr.conf
+      register: baseline_config_stat
+
+    - name: Get baseline FRR service state
+      ansible.builtin.systemd:
+        name: frr
+      register: baseline_service
+      check_mode: true
+
+    - name: Display baseline state
+      ansible.builtin.debug:
+        msg: "Baseline config mtime: {{ baseline_config_stat.stat.mtime }}"
+
+    # Test 1: FRR syntax validation failure
+    - name: Test 7 - BGP syntax error caught by vtysh validation
+      block:
+        - name: Apply config with BGP syntax error
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            frrouting_bgpd_enable: true
+            frrouting_bgpd_config:
+              - "routr bgp 65001"  # Typo: should be "router"
+              - " bgp router-id 10.0.0.1"
+
+        - name: Fail if syntax validation didn't catch the error
+          ansible.builtin.fail:
+            msg: "Syntax validation should have failed"
+
+      rescue:
+        - name: Verify validation failed at template stage
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_result is defined
+            fail_msg: "Expected template validation to fail"
+            success_msg: "✓ Test 7 passed: FRR syntax validation caught the error"
+
+        - name: Verify config file unchanged after syntax failure
+          ansible.builtin.stat:
+            path: /etc/frr/frr.conf
+          register: after_syntax_error
+          failed_when: after_syntax_error.stat.mtime != baseline_config_stat.stat.mtime
+
+        - name: Verify FRR service still running
+          ansible.builtin.systemd:
+            name: frr
+            state: started
+          check_mode: true
+          register: service_check
+          failed_when: service_check.changed
+
+        - name: Display test 7 success
+          ansible.builtin.debug:
+            msg: "✓ Test 7 passed: Config unchanged, service still running"
+
+    # Test 2: Recovery after failure
+    - name: Test 8 - Recovery after validation failure
+      block:
+        - name: Apply valid config to recover
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            frrouting_bgpd_enable: true
+            frrouting_bgpd_config:
+              - "router bgp 65001"  # Fixed syntax
+              - " bgp router-id 10.0.0.1"
+              - " no bgp ebgp-requires-policy"
+              - " neighbor 10.0.1.1 remote-as 65000"
+              - " address-family ipv4 unicast"
+              - "  neighbor 10.0.1.1 activate"
+              - " exit-address-family"
+            frrouting_ospf:
+              enabled: true
+              router_id: 10.0.0.1
+              networks:
+                - network: 10.0.0.0/24
+                  area: 0.0.0.0
+
+        - name: Verify recovery successful - config is valid
+          ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
+          register: config_validation
+          changed_when: false
+          failed_when: config_validation.rc != 0
+
+        - name: Verify daemons healthy after recovery
+          ansible.builtin.command: vtysh -c 'show daemons'
+          register: daemons
+          changed_when: false
+          failed_when: >
+            'bgpd' not in daemons.stdout or
+            'ospfd' not in daemons.stdout or
+            'zebra' not in daemons.stdout
+
+        - name: Display test 8 success
+          ansible.builtin.debug:
+            msg: "✓ Test 8 passed: Recovery successful, all daemons running"
+
+    # Test 3: Idempotence after recovery
+    - name: Test 9 - Idempotence after recovery
+      block:
+        - name: Re-run role to test idempotence
+          ansible.builtin.include_role:
+            name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+          vars:
+            frrouting_bgpd_enable: true
+            frrouting_bgpd_config:
+              - "router bgp 65001"
+              - " bgp router-id 10.0.0.1"
+              - " no bgp ebgp-requires-policy"
+              - " neighbor 10.0.1.1 remote-as 65000"
+              - " address-family ipv4 unicast"
+              - "  neighbor 10.0.1.1 activate"
+              - " exit-address-family"
+            frrouting_ospf:
+              enabled: true
+              router_id: 10.0.0.1
+              networks:
+                - network: 10.0.0.0/24
+                  area: 0.0.0.0
+          register: idempotence_check
+
+        - name: Verify idempotence (no changes on re-run)
+          ansible.builtin.assert:
+            that:
+              - not idempotence_check.changed
+            fail_msg: "Role should be idempotent after recovery"
+            success_msg: "✓ Test 9 passed: Idempotence verified (changed=0)"
+
+    - name: All Phase 2 validation tests completed
+      ansible.builtin.debug:
+        msg: "✓ All Phase 2 deployment validation tests passed"

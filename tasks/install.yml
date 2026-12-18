@@ -1,0 +1,35 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The repository setup differs per package manager (deb822 against a
+# .repo file), hence the dynamic file name.
+- name: Install | Set up the FRR package repository
+  ansible.builtin.include_tasks: "install_{{ ansible_facts['pkg_mgr'] | lower }}.yml"
+
+- name: Install | Install the FRR packages
+  ansible.builtin.package:
+    name: "{{ frrouting_distro_packages }}"
+    state: "{{ frrouting_package_state }}"
+  register: frrouting_package_install
+  until: frrouting_package_install is success
+  retries: 5
+  delay: 2
+  notify:
+    - Restart frr
+  # In check mode a new repository is only planned (changed) or not even that
+  # (skipped), so its packages cannot be resolved yet.
+  when: >-
+    not ansible_check_mode
+    or (frrouting_repo_change is not changed and frrouting_repo_change is not skipped)

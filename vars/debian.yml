@@ -13,22 +13,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-_frr_architecture_mapping:
+frrouting_os_architecture_mapping:
   x86_64: amd64
   ppc64le: ppc64el
   s390x: s390x
   armv7l: armhf
   aarch64: arm64
 
-_frr_repos:
+frrouting_os_repos:
   - name: "frr"
     suites: "{{ ansible_facts['distribution_release'] }}"
     uris: "https://deb.frrouting.org/frr"
     signed_by: "{{ lookup('file', 'gpg/DEB-GPG-KEY-FRR') }}"
     components: frr-stable
-    architectures: "{{ _frr_architecture_mapping.get(ansible_facts['architecture']) }}"
+    architectures: "{{ frrouting_os_architecture_mapping.get(ansible_facts['architecture']) }}"
     state: present
 
-_frr_distro_packages:
+frrouting_os_distro_packages:
   - frr
   - frr-pythontools
+
+# The deb822 repository carries its key inline (signed_by).
+frrouting_os_repos_keys: []

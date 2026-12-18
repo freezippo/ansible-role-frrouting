@@ -1,0 +1,239 @@
+---
+# Phase 1: Daemon Health Checks
+- name: Verify daemon health
+  hosts: routers
+  tasks:
+    - name: Check FRR service is running
+      ansible.builtin.service_facts:
+
+    - name: Verify FRR service state
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['frr.service'].state == 'running'
+        fail_msg: "FRR service is not running"
+
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Display daemon status
+      ansible.builtin.debug:
+        var: daemon_status.stdout_lines
+
+- name: Verify upstream-isp daemons
+  hosts: upstream-isp
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify BGP daemon running, OSPF not running
+      ansible.builtin.assert:
+        that:
+          - "'bgpd' in daemon_status.stdout"
+          - "'ospfd' not in daemon_status.stdout"
+        fail_msg: "upstream-isp should run bgpd only"
+
+- name: Verify edge router daemons
+  hosts: edge-r1,edge-r2
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify both BGP and OSPF daemons running
+      ansible.builtin.assert:
+        that:
+          - "'bgpd' in daemon_status.stdout"
+          - "'ospfd' in daemon_status.stdout"
+        fail_msg: "Edge routers should run both bgpd and ospfd"
+
+- name: Verify internal router daemons
+  hosts: internal-r1
+  tasks:
+    - name: Get daemon status
+      ansible.builtin.command: vtysh -c 'show daemons'
+      register: daemon_status
+      changed_when: false
+
+    - name: Verify OSPF daemon running, BGP not running
+      ansible.builtin.assert:
+        that:
+          - "'ospfd' in daemon_status.stdout"
+          - "'bgpd' not in daemon_status.stdout"
+        fail_msg: "internal-r1 should run ospfd only"
+
+# Phase 2: Protocol Adjacencies
+- name: Verify BGP peering
+  hosts: edge-r1,edge-r2
+  tasks:
+    - name: Get BGP summary
+      ansible.builtin.command: vtysh -c 'show ip bgp summary'
+      register: bgp_summary
+      changed_when: false
+
+    - name: Display BGP summary
+      ansible.builtin.debug:
+        var: bgp_summary.stdout_lines
+
+    - name: Get BGP neighbor detail
+      ansible.builtin.command: vtysh -c 'show ip bgp neighbors 10.50.0.2'
+      register: bgp_neighbor
+      changed_when: false
+      retries: 30
+      delay: 2
+      until: "'BGP state = Established' in bgp_neighbor.stdout"
+
+    - name: Verify BGP peer established
+      ansible.builtin.assert:
+        that:
+          - "'BGP state = Established' in bgp_neighbor.stdout"
+        fail_msg: "BGP peering not established with upstream-isp"
+
+- name: Verify OSPF neighbors
+  hosts: edge-r1,edge-r2,internal-r1
+  tasks:
+    - name: Get OSPF neighbor status
+      ansible.builtin.command: vtysh -c 'show ip ospf neighbor'
+      register: ospf_neighbors
+      changed_when: false
+      retries: 30
+      delay: 5
+      until:
+        - "'Full' in ospf_neighbors.stdout"
+        - "'2-Way' not in ospf_neighbors.stdout"
+
+    - name: Display OSPF neighbors
+      ansible.builtin.debug:
+        var: ospf_neighbors.stdout_lines
+
+    - name: Verify OSPF neighbors in Full state
+      ansible.builtin.assert:
+        that:
+          - "'Full' in ospf_neighbors.stdout"
+        fail_msg: "OSPF neighbors not in Full state"
+
+# Phase 3: Route Learning
+- name: Verify BGP route learning on edge routers
+  hosts: edge-r1,edge-r2
+  tasks:
+    - name: Get BGP routes
+      ansible.builtin.command: vtysh -c 'show ip bgp'
+      register: bgp_routes
+      changed_when: false
+      retries: 15
+      delay: 2
+      until: "'0.0.0.0/0' in bgp_routes.stdout"
+
+    - name: Display BGP routes
+      ansible.builtin.debug:
+        var: bgp_routes.stdout_lines
+
+    - name: Verify default route learned via BGP
+      ansible.builtin.assert:
+        that:
+          - "'0.0.0.0/0' in bgp_routes.stdout"
+        fail_msg: "Default route not learned via BGP"
+
+    - name: Get OSPF database
+      ansible.builtin.command: vtysh -c 'show ip ospf database'
+      register: ospf_database
+      changed_when: false
+
+    - name: Display OSPF database
+      ansible.builtin.debug:
+        var: ospf_database.stdout_lines
+
+    - name: Verify default route in OSPF database (redistributed from BGP)
+      ansible.builtin.assert:
+        that:
+          - "'0.0.0.0' in ospf_database.stdout"
+        fail_msg: "Default route not redistributed into OSPF"
+
+- name: Verify OSPF route learning on internal router
+  hosts: internal-r1
+  tasks:
+    - name: Get routing table
+      ansible.builtin.command: vtysh -c 'show ip route'
+      register: routing_table
+      changed_when: false
+      retries: 20
+      delay: 3
+      until: "'O   0.0.0.0/0' in routing_table.stdout"
+
+    - name: Display routing table
+      ansible.builtin.debug:
+        var: routing_table.stdout_lines
+
+    - name: Get OSPF routing table
+      ansible.builtin.command: vtysh -c 'show ip ospf route'
+      register: ospf_route_table
+      changed_when: false
+
+    - name: Display OSPF routing table
+      ansible.builtin.debug:
+        var: ospf_route_table.stdout_lines
+
+    - name: Verify default route learned via OSPF
+      ansible.builtin.assert:
+        that:
+          - "'0.0.0.0/0' in routing_table.stdout"
+          - "'O   0.0.0.0/0' in routing_table.stdout"
+        fail_msg: "Default route not learned via OSPF"
+
+    - name: Verify default route is OSPF external type
+      ansible.builtin.assert:
+        that:
+          - "'N E2 0.0.0.0/0' in ospf_route_table.stdout or 'N E1 0.0.0.0/0' in ospf_route_table.stdout"
+        fail_msg: "Default route not learned via OSPF as external route (E1/E2)"
+
+    - name: Verify no BGP routes on internal router
+      ansible.builtin.assert:
+        that:
+          - routing_table.stdout_lines | select('match', '^B') | list | length == 0
+        fail_msg: "Internal router should not have BGP routes"
+
+# Phase 4: End-to-End Connectivity
+- name: Verify end-to-end routing
+  hosts: internal-r1
+  tasks:
+    - name: Get specific route for default
+      ansible.builtin.command: vtysh -c 'show ip route 0.0.0.0/0'
+      register: default_route
+      changed_when: false
+
+    - name: Display default route details
+      ansible.builtin.debug:
+        var: default_route.stdout_lines
+
+    - name: Verify default route has valid next-hop
+      ansible.builtin.assert:
+        that:
+          - "'10.51.0.10' in default_route.stdout or '10.51.0.11' in default_route.stdout"
+        fail_msg: "Default route does not have valid next-hop via edge routers"
+
+    - name: Get OSPF routes
+      ansible.builtin.command: vtysh -c 'show ip ospf route'
+      register: ospf_routes
+      changed_when: false
+
+    - name: Display OSPF routes
+      ansible.builtin.debug:
+        var: ospf_routes.stdout_lines
+
+- name: Verify configuration syntax on all routers
+  hosts: routers
+  tasks:
+    - name: Verify configuration file syntax
+      ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
+      changed_when: false
+      register: syntax_check
+
+    - name: Config syntax should be valid
+      ansible.builtin.assert:
+        that:
+          - syntax_check.rc == 0
+        fail_msg: "FRR configuration has syntax errors"

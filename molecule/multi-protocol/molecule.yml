@@ -1,0 +1,142 @@
+---
+platforms:
+  - name: upstream-isp
+    groups:
+      - routers
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    pre_build_image: true
+    networks:
+      - name: bgp-peering
+        ipv4_address: 10.50.0.2
+    docker_networks:
+      - name: bgp-peering
+        ipam_config:
+          - subnet: 10.50.0.0/24
+
+  - name: edge-r1
+    groups:
+      - routers
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    pre_build_image: true
+    networks:
+      - name: bgp-peering
+        ipv4_address: 10.50.0.10
+      - name: ospf-backbone
+        ipv4_address: 10.51.0.10
+    docker_networks:
+      - name: ospf-backbone
+        ipam_config:
+          - subnet: 10.51.0.0/24
+
+  - name: edge-r2
+    groups:
+      - routers
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    pre_build_image: true
+    networks:
+      - name: bgp-peering
+        ipv4_address: 10.50.0.11
+      - name: ospf-backbone
+        ipv4_address: 10.51.0.11
+
+  - name: internal-r1
+    groups:
+      - routers
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    pre_build_image: true
+    networks:
+      - name: ospf-backbone
+        ipv4_address: 10.51.0.20
+
+provisioner:
+  name: ansible
+  inventory:
+    host_vars:
+      upstream-isp:
+        frrouting_bgpd_config:
+          - "router bgp 65000"
+          - " bgp router-id 10.0.0.254"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.50.0.10 remote-as 65001"
+          - " neighbor 10.50.0.11 remote-as 65001"
+          - " address-family ipv4 unicast"
+          - "  network 0.0.0.0/0"
+          - "  neighbor 10.50.0.10 activate"
+          - "  neighbor 10.50.0.11 activate"
+          - " exit-address-family"
+        frrouting_staticd_routes:
+          - "ip route 0.0.0.0/0 Null0"
+
+      edge-r1:
+        frrouting_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.50.0.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.50.0.2 activate"
+          - " exit-address-family"
+        frrouting_ospf:
+          enabled: true
+          router_id: 10.0.0.1
+          networks:
+            - network: 10.51.0.0/24
+              area: 0.0.0.0
+          redistribute:
+            - protocol: bgp
+          default_information: true
+          log_adjacency_changes: true
+
+      edge-r2:
+        frrouting_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.2"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.50.0.2 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.50.0.2 activate"
+          - " exit-address-family"
+        frrouting_ospf:
+          enabled: true
+          router_id: 10.0.0.2
+          networks:
+            - network: 10.51.0.0/24
+              area: 0.0.0.0
+          redistribute:
+            - protocol: bgp
+          default_information: true
+          log_adjacency_changes: true
+
+      internal-r1:
+        frrouting_ospf:
+          enabled: true
+          router_id: 10.0.0.3
+          networks:
+            - network: 10.51.0.0/24
+              area: 0.0.0.0
+          log_adjacency_changes: true
+
+  playbooks:
+    converge: converge.yml
+    prepare: prepare.yml
+    verify: verify.yml

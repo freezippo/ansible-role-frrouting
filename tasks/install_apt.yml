@@ -1,0 +1,81 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Install apt | Assert the repositories are in deb822 format
+  ansible.builtin.assert:
+    that: legacy_repos | length == 0
+    fail_msg: "The following repository definitions must be updated to deb822 format {{ legacy_repos }}"
+    quiet: true
+  vars:
+    legacy_repos: "{{ frrouting_repos | selectattr('repo', 'defined') | map(attribute='repo') }}"
+
+- name: Install apt | Install python3-debian for deb822_repository
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: frrouting_python3_debian
+  until: frrouting_python3_debian is success
+  retries: 5
+  delay: 2
+
+- name: Install apt | Write the apt repositories
+  ansible.builtin.deb822_repository:
+    allow_downgrade_to_insecure: "{{ item.allow_downgrade_to_insecure | default(omit) }}"
+    allow_insecure: "{{ item.allow_insecure | default(omit) }}"
+    allow_weak: "{{ item.allow_weak | default(omit) }}"
+    architectures: "{{ item.architectures | default(omit) }}"
+    by_hash: "{{ item.by_hash | default(omit) }}"
+    check_date: "{{ item.check_date | default(omit) }}"
+    check_valid_until: "{{ item.check_valid_until | default(omit) }}"
+    components: "{{ item.components | default(omit) }}"
+    date_max_future: "{{ item.date_max_future | default(omit) }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    inrelease_path: "{{ item.inrelease_path | default(omit) }}"
+    languages: "{{ item.languages | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    name: "{{ item.name }}"
+    pdiffs: "{{ item.pdiffs | default(omit) }}"
+    signed_by: "{{ item.signed_by | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    suites: "{{ item.suites | default(omit) }}"
+    targets: "{{ item.targets | default(omit) }}"
+    trusted: "{{ item.trusted | default(omit) }}"
+    types: "{{ item.types | default(omit) }}"
+    uris: "{{ item.uris | default(omit) }}"
+  loop: "{{ frrouting_repos }}"
+  loop_control:
+    label: "{{ loop_label | to_json }}"
+  vars:
+    loop_label:
+      name: "{{ item.name }}"
+      uris: "{{ item.uris | default('') }}"
+      state: "{{ item.state | default('present') }}"
+      suites: "{{ item.suites | default('') }}"
+  register: frrouting_repo_change
+  # The module needs python3-debian, which check mode only planned above.
+  when: not ansible_check_mode or frrouting_python3_debian is not changed
+
+# Not a handler: the package installation right after needs the new index.
+- name: Install apt | Refresh the apt cache after a repository change  # noqa: no-handler
+  ansible.builtin.apt:
+    update_cache: true
+  when: frrouting_repo_change is changed
+  register: frrouting_apt_cache
+  until: frrouting_apt_cache is success
+  changed_when: false
+  retries: 5
+  delay: 2

@@ -13,21 +13,24 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-_frr_repos_keys:
+frrouting_os_repos_keys:
   - key: /etc/pki/rpm-gpg/RPM-GPG-KEY-FRR
 
-_frr_repos:
+frrouting_os_gpgkey_urls: >-
+  {{ frrouting_repos_keys | map(attribute='key') | map('regex_replace', '^', 'file://') | join(' ') }}
+
+frrouting_os_repos:
   - name: frr
     filename: frr-stable
     description: "FRRouting Packages for Enterprise Linux $releasever - $basearch"
     baseurl: https://rpm.frrouting.org/repo/el$releasever/frr
-    gpgkey: "file://{{ frr_repos_keys | map(attribute='key') | join('file://') }}"
+    gpgkey: "{{ frrouting_os_gpgkey_urls }}"
   - name: frr-extras
     filename: frr-stable
-    description: "FRRouting Dependencies for Enterprise Linux 9 - $basearch"
+    description: "FRRouting Dependencies for Enterprise Linux $releasever - $basearch"
     baseurl: https://rpm.frrouting.org/repo/el$releasever/extras
-    gpgkey: "file://{{ frr_repos_keys | map(attribute='key') | join('file://') }}"
+    gpgkey: "{{ frrouting_os_gpgkey_urls }}"
 
-_frr_distro_packages:
+frrouting_os_distro_packages:
   - frr
   - frr-pythontools

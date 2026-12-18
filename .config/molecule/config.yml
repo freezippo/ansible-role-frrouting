@@ -1,0 +1,28 @@
+---
+# Shared by every scenario; molecule/<scenario>/molecule.yml only adds what
+# differs (platforms, networks, inventory, playbooks).
+#
+# Images are tags of freezippo/ansible-images, picked with MOLECULE_IMAGE:
+# debian12, debian13, ubuntu-2204, ubuntu-2404, centos9, centos10.
+dependency:
+  name: galaxy
+  options:
+    requirements-file: requirements.yml
+driver:
+  name: docker
+provisioner:
+  name: ansible
+  config_options:
+    defaults:
+      callbacks_enabled: profile_tasks
+      stdout_callback: ansible.builtin.default
+      result_format: yaml
+      # Catches any use of injected facts (ansible_os_family and the like).
+      inject_facts_as_vars: false
+  env:
+    ANSIBLE_PIPELINING: "True"
+    # The scenarios address the role by the name of the checkout directory,
+    # found through its parent, so the working tree is what gets tested.
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/.."
+verifier:
+  name: ansible

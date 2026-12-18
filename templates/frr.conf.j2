@@ -1,17 +1,26 @@
+### Managed by Ansible (frrouting role). Manual edits will be lost.
+{# "with context" is required so that the macro can read gathered facts;
+   a plain import gives the imported template an empty context. -#}
+{% import 'ospf_config.j2' as ospf with context -%}
 !
 ! Zebra configuration
 !
-frr defaults {{ frr_profile }}
+frr defaults {{ frrouting_profile }}
 !
 hostname {{ ansible_facts['hostname'] }}
 log syslog informational
 !
 ! staticd config
-{{ frr_staticd_routes | join('\n') }}
+{{ frrouting_staticd_routes | join('\n') }}
 !
 !
 ! bgpd config
-{{ frr_bgpd_config | join('\n') }}
+{{ frrouting_bgpd_config | join('\n') }}
+!
+{{ ospf.ospf_structured_config(frrouting_ospf) }}
+!
+! OSPF raw config
+{{ frrouting_ospfd_config | join('\n') }}
 !
 line vty
 !

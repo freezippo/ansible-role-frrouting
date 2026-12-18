@@ -13,29 +13,95 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Set with list of vlans that needs to be configured
-# frr_vlans:
-#   - vlan-raw-device: eth0
-#     id: 100
-#     address: 192.168.1.100
-#     netmask: 255.255.255.0
-#     network: 192.168.1.0
-#     broadcast: 192.168.1.255
-#     gateway: 192.168.1.1
-#     mtu: 1496
-#     up: route add -net 192.168.0.0 netmask 255.255.0.0 gw 192.168.1.1
-#     down: route del -net 192.168.0.0 netmask 255.255.0.0 gw 192.168.1.1
-frr_vlans: []
+# Every variable here used to be named frr_* (as in the OpenDev role this one
+# is based on). The old names still work as a fallback and print a
+# deprecation notice; they will be removed in the next major release.
 
-frr_integrated_config_path: /etc/frr/frr.conf
-frr_profile: traditional
-frr_staticd_routes: []
-frr_bgpd_config: []
-frr_bgpd_enable: "{{ (frr_bgpd_config | length > 0) }}"
-frr_daemons:
-  bgpd: "{{ frr_bgpd_enable }}"
+# --- packages ---
 
-frr_repos_keys: "{{ _frr_repos_keys | default([]) }}"
-frr_repos: "{{ _frr_repos | default([]) }}"
-frr_distro_packages: "{{ _frr_distro_packages | default([]) }}"
-frr_package_state: "{{ package_state | default('latest') }}"
+# "present" on purpose: "latest" upgrades FRR whenever a new package appears
+# in the repository and restarts it, taking the routing daemons down in the
+# middle of an unrelated run. Set "latest" to upgrade.
+frrouting_package_state: "{{ frr_package_state | default('present') }}"
+
+# Package repositories, their signing keys and the packages to install. The
+# defaults depend on the OS family and come from vars/<os_family>.yml.
+frrouting_repos: "{{ frr_repos | default(frrouting_os_repos) }}"
+frrouting_repos_keys: "{{ frr_repos_keys | default(frrouting_os_repos_keys) }}"
+frrouting_distro_packages: "{{ frr_distro_packages | default(frrouting_os_distro_packages) }}"
+
+# --- configuration ---
+
+# The integrated configuration file vtysh and the frr service read.
+frrouting_integrated_config_path: "{{ frr_integrated_config_path | default('/etc/frr/frr.conf') }}"
+
+# FRR defaults profile: "traditional" (RFC behaviour) or "datacenter" (faster
+# timers, eBGP without policy).
+frrouting_profile: "{{ frr_profile | default('traditional') }}"
+
+# Raw static route lines, e.g. "ip route 10.0.0.0/24 192.168.2.10".
+frrouting_staticd_routes: "{{ frr_staticd_routes | default([]) }}"
+
+# Raw BGP configuration lines, rendered as they are.
+frrouting_bgpd_config: "{{ frr_bgpd_config | default([]) }}"
+
+# Structured OSPF configuration. Keys:
+#   enabled                     render it at all
+#   process_id                  1 to 65535
+#   router_id                   IPv4 address; empty: the host's default IPv4 address
+#   networks                    [{network: <CIDR>, area: <id>}]
+#   passive_interfaces          interface names
+#   redistribute                [{protocol: connected|static|bgp|..., route_map: <name>}]
+#   areas                       [{id: <id>, type: stub|nssa, no_summary: <bool>}]
+#   reference_bandwidth         Mbps, for the cost calculation
+#   log_adjacency_changes       log neighbour state changes
+#   default_information         originate a default route
+#   default_information_always  originate it even without one in the table
+#   default_information_metric  metric of that route
+frrouting_ospf: >-
+  {{ frr_ospf | default({
+       'enabled': false,
+       'process_id': 1,
+       'router_id': '',
+       'networks': [],
+       'passive_interfaces': [],
+       'redistribute': [],
+       'areas': [],
+       'reference_bandwidth': 100000,
+       'log_adjacency_changes': true}) }}
+
+# Raw OSPF configuration lines, an escape hatch next to frrouting_ospf.
+frrouting_ospfd_config: "{{ frr_ospfd_config | default([]) }}"
+
+# Daemons are enabled when their configuration is set; set these to force one.
+frrouting_staticd_enable: "{{ frr_staticd_enable | default(frrouting_staticd_routes | length > 0) }}"
+frrouting_bgpd_enable: "{{ frr_bgpd_enable | default(frrouting_bgpd_config | length > 0) }}"
+frrouting_ospfd_enable: >-
+  {{ frr_ospfd_enable | default((frrouting_ospf.enabled | default(false)) or (frrouting_ospfd_config | length > 0)) }}
+
+# Daemon name to enable flag, written to /etc/frr/daemons.
+frrouting_daemons: >-
+  {{ frr_daemons | default({
+       'bgpd': frrouting_bgpd_enable,
+       'ospfd': frrouting_ospfd_enable,
+       'staticd': frrouting_staticd_enable}) }}
+
+# --- VLAN interfaces (Debian only, ifupdown) ---
+
+# VLAN interfaces rendered into /etc/network/interfaces.d. Keys of an entry:
+#   vlan-raw-device  parent interface, e.g. eth0. Required
+#   id               VLAN id, 1 to 4094. Required
+#   <other>          written as "<key> <value>" into the iface stanza
+#                    (address, netmask, gateway, mtu, up, down, ...)
+frrouting_vlans: "{{ frr_vlans | default([]) }}"
+
+# --- backups ---
+
+# Copy frr.conf to frrouting_backup_dir before it changes.
+frrouting_backup_config: "{{ frr_backup_config | default(true) }}"
+
+# Where the timestamped copies go.
+frrouting_backup_dir: "{{ frr_backup_dir | default('/var/backups/frr') }}"
+
+# Copies to keep; older ones are removed. 0 keeps none.
+frrouting_backup_retain: "{{ frr_backup_retain | default(5) }}"

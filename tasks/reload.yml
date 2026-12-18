@@ -1,0 +1,48 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Run by the "Reload frr" handler. frr-reload.py applies the difference to
+# the running daemons; when it fails the service is restarted instead.
+- name: Reload | Reload FRR, or restart it when the reload fails
+  block:
+    - name: Reload | Reload FRR
+      ansible.builtin.service:
+        name: frr
+        state: reloaded
+        enabled: true
+
+    # Retrying the health check doubles as the settle delay.
+    - name: Reload | Wait for vtysh to answer
+      ansible.builtin.command: vtysh -c 'show version'
+      changed_when: false
+      register: frrouting_health
+      retries: 5
+      delay: 3
+      until: frrouting_health.rc == 0
+
+  rescue:
+    - name: Reload | Restart FRR after the failed reload
+      ansible.builtin.service:
+        name: frr
+        state: restarted
+        enabled: true
+
+    - name: Reload | Wait for vtysh to answer after the restart
+      ansible.builtin.command: vtysh -c 'show version'
+      changed_when: false
+      register: frrouting_health_after_restart
+      retries: 10
+      delay: 3
+      until: frrouting_health_after_restart.rc == 0

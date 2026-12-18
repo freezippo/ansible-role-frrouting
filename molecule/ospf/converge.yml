@@ -1,0 +1,7 @@
+---
+- name: Configure OSPF routers
+  hosts: routers
+  tasks:
+    - name: Run the role
+      ansible.builtin.include_role:
+        name: "{{ lookup('ansible.builtin.env', 'MOLECULE_PROJECT_DIRECTORY') }}"

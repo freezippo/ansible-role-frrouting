@@ -1,0 +1,36 @@
+---
+platforms:
+  - name: validator
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    pre_build_image: true
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+
+provisioner:
+  playbooks:
+    # validate_input.yml and validate_deployment.yml used to sit next to
+    # converge.yml without being wired into the scenario, so they never ran.
+    verify: verify_all.yml
+  inventory:
+    host_vars:
+      validator:
+        # Baseline valid configuration for converge.yml
+        frrouting_bgpd_enable: true
+        frrouting_bgpd_config:
+          - "router bgp 65001"
+          - " bgp router-id 10.0.0.1"
+          - " no bgp ebgp-requires-policy"
+          - " neighbor 10.0.1.1 remote-as 65000"
+          - " address-family ipv4 unicast"
+          - "  neighbor 10.0.1.1 activate"
+          - " exit-address-family"
+        frrouting_ospf:
+          enabled: true
+          router_id: 10.0.0.1
+          networks:
+            - network: 10.0.0.0/24
+              area: 0.0.0.0
+          log_adjacency_changes: true

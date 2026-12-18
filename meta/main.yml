@@ -1,26 +1,37 @@
 ---
+# Based on openstack/ansible-role-frrouting from OpenDev
+# (https://opendev.org/openstack/ansible-role-frrouting), originally created
+# by VEXXHOST, Inc.
 galaxy_info:
-  author: vexxhost
+  author: freezippo
   description: Installation and setup of FRRouting
-  company: Vexxhost
-  license: Apache2
+  company: "N/A"
+  license: Apache-2.0
   role_name: frrouting
-  namespace: openstack
-  min_ansible_version: "2.10"
+  namespace: freezippo
+
+  min_ansible_version: "2.21"
   platforms:
     - name: Debian
       versions:
         - bookworm
-        - bullseye
+        - trixie
     - name: Ubuntu
       versions:
-        - focal
         - jammy
+        - noble
     - name: EL
       versions:
         - "9"
+        - "10"
   galaxy_tags:
-    - cloud
-    - openstack
     - frrouting
     - network
+    - bgp
+    - ospf
+
+# Listed for documentation; install them with
+# ansible-galaxy collection install -r requirements.yml
+collections:
+  - ansible.utils
+  - community.general

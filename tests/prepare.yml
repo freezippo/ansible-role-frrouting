@@ -1,25 +1,27 @@
 ---
-
+# Shared by every molecule scenario.
 - name: Ensure packages are present
   hosts: all
   vars:
-    iproute_package_name:
-      redhat: iproute
-      debian: iproute2
-    iputils_package_name:
-      redhat: iputils
-      debian: iputils-ping
+    test_packages:
+      debian:
+        - ca-certificates
+        - iproute2
+        - iputils-ping
+        - traceroute
+        - sudo
+      redhat:
+        - ca-certificates
+        - iproute
+        - iputils
+        - traceroute
+        - sudo
   tasks:
     - name: Install required packages
       ansible.builtin.package:
-        name: "{{ item }}"
+        name: "{{ test_packages[ansible_facts['os_family'] | lower] }}"
         state: present
         update_cache: true
-      with_items:
-        - ca-certificates
-        - "{{ iproute_package_name[ansible_facts['os_family'] | lower] }}"
-        - "{{ iputils_package_name[ansible_facts['os_family'] | lower] }}"
-        - sudo
 
     - name: Clear gathered facts
       ansible.builtin.meta: clear_facts

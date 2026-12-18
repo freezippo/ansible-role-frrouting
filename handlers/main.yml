@@ -13,17 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# A handler is one task, so the restart and the reload, each followed by a
+# health check, live in task files.
 - name: Restart frr
-  ansible.builtin.service:
-    name: frr
-    state: restarted
-    enabled: true
-  register: frr_restart
+  ansible.builtin.include_tasks: restart.yml
 
 - name: Reload frr
-  ansible.builtin.service:
-    name: frr
-    state: reloaded
-    enabled: true
-  when:
-    - frr_restart is not defined or (frr_restart is defined and frr_restart is skipped)
+  ansible.builtin.include_tasks: reload.yml

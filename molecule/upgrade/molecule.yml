@@ -1,0 +1,17 @@
+---
+platforms:
+  - name: upgrade-router
+    image: "freezippo/ansible-images:${MOLECULE_IMAGE:-debian13}"
+    command: /usr/sbin/init
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    pre_build_image: true
+
+provisioner:
+  playbooks:
+    # upgrade.yml walks the configuration through five steps and checks
+    # idempotence after each one; it used to sit next to converge.yml
+    # without being wired into the scenario, so it never ran.
+    verify: upgrade.yml

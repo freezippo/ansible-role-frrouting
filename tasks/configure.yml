@@ -1,0 +1,66 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+- name: Configure | Enable the configured daemons
+  ansible.builtin.lineinfile:
+    path: /etc/frr/daemons
+    line: "{{ item.key }}={{ item.value | bool | ternary('yes', 'no') }}"
+    # Anchored on the '=' so that only the daemon toggle matches, never the
+    # adjacent "<daemon>_options=" line.
+    regexp: "^{{ item.key }}="
+    backup: true
+  loop: "{{ frrouting_daemons | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify:
+    - Restart frr
+  when: not frrouting_check_mode_fresh
+
+# A daemon has to run before the configuration for it is reloaded.
+- name: Configure | Restart FRR with the new daemons
+  ansible.builtin.meta: flush_handlers
+
+- name: Configure | Back up the current configuration
+  ansible.builtin.import_tasks: backup.yml
+  when:
+    - frrouting_backup_config | bool
+    - not frrouting_check_mode_fresh
+
+- name: Configure | Enable the integrated configuration
+  ansible.builtin.lineinfile:
+    create: true
+    path: /etc/frr/vtysh.conf
+    regexp: '^(no)?\s?service integrated-vtysh-config$'
+    line: "service integrated-vtysh-config"
+    mode: "0640"
+  notify:
+    - Reload frr
+  when: not frrouting_check_mode_fresh
+
+# vtysh -C checks the rendered file before it replaces the current one, so a
+# syntax error leaves the running configuration alone. The diff is always
+# shown: a routing change is worth seeing in the run output.
+- name: Configure | Write the integrated configuration
+  ansible.builtin.template:
+    src: frr.conf.j2
+    dest: "{{ frrouting_integrated_config_path }}"
+    owner: frr
+    group: frr
+    mode: "0640"
+    validate: /usr/bin/vtysh -C -f %s
+  notify:
+    - Reload frr
+  diff: true
+  when: not frrouting_check_mode_fresh

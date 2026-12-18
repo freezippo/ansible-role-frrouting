@@ -1,0 +1,155 @@
+---
+# Copyright 2020, VEXXHOST, Inc.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Shared verification helpers for FRR Ansible role testing
+#
+# This file contains reusable verification tasks that can be included
+# in any molecule scenario's verify.yml playbook.
+#
+# Usage:
+#   - name: Verify FRR service
+#     include_tasks: ../resources/tasks/verify_helpers.yml
+#     vars:
+#       verify_task: frrouting_service
+#
+# Available tasks:
+#   - frrouting_service: Verify FRR service is running
+#   - frrouting_health: Verify FRR responds to vtysh
+#   - frrouting_config_syntax: Validate config file syntax
+#   - frrouting_backup: Verify backup directory and files
+#   - frrouting_daemon: Verify specific daemon is running (requires daemon_name var)
+
+# ========================================
+# Task: Verify FRR service is running
+# ========================================
+- name: Check FRR service status
+  ansible.builtin.service_facts:
+  when: verify_task == 'frrouting_service'
+
+- name: Verify FRR service is running
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['frr.service'] is defined
+      - ansible_facts.services['frr.service'].state == 'running'
+    fail_msg: "FRR service is not running"
+    success_msg: "✓ FRR service is running"
+  when: verify_task == 'frrouting_service'
+
+# ========================================
+# Task: Verify FRR health (vtysh responds)
+# ========================================
+- name: Execute FRR health check via vtysh
+  ansible.builtin.command: vtysh -c 'show version'
+  register: frrouting_test_health_check
+  changed_when: false
+  failed_when: frrouting_test_health_check.rc != 0
+  when: verify_task == 'frrouting_health'
+
+- name: Display FRR version
+  ansible.builtin.debug:
+    msg: "FRR version: {{ frrouting_test_health_check.stdout_lines[0] | default('FRR is running') }}"
+  when:
+    - verify_task == 'frrouting_health'
+    - frrouting_test_health_check.stdout_lines is defined
+
+# ========================================
+# Task: Verify config file syntax
+# ========================================
+- name: Validate FRR config syntax
+  ansible.builtin.command: vtysh -C -f /etc/frr/frr.conf
+  changed_when: false
+  register: frrouting_test_syntax_check
+  when: verify_task == 'frrouting_config_syntax'
+
+- name: Assert config syntax is valid
+  ansible.builtin.assert:
+    that:
+      - frrouting_test_syntax_check.rc == 0
+    fail_msg: "FRR configuration has syntax errors"
+    success_msg: "✓ FRR configuration syntax is valid"
+  when: verify_task == 'frrouting_config_syntax'
+
+# ========================================
+# Task: Verify backup directory and files
+# ========================================
+- name: Check backup directory exists
+  ansible.builtin.stat:
+    path: /var/backups/frr
+  register: frrouting_test_backup_dir
+  when: verify_task == 'frrouting_backup'
+
+- name: Verify backup directory created
+  ansible.builtin.assert:
+    that:
+      - frrouting_test_backup_dir.stat.exists
+      - frrouting_test_backup_dir.stat.isdir
+    fail_msg: "Backup directory not found at /var/backups/frr"
+    success_msg: "✓ Backup directory exists"
+  when: verify_task == 'frrouting_backup'
+
+- name: Find backup files
+  ansible.builtin.find:
+    paths: /var/backups/frr
+    patterns: "frr.conf.*"
+  register: frrouting_test_backup_files
+  when: verify_task == 'frrouting_backup'
+
+- name: Verify at least one backup exists
+  ansible.builtin.assert:
+    that:
+      - frrouting_test_backup_files.files | length > 0
+    fail_msg: "No backup files found in /var/backups/frr"
+    success_msg: "✓ Backup files exist ({{ frrouting_test_backup_files.files | length }} file(s))"
+  when: verify_task == 'frrouting_backup'
+
+# ========================================
+# Task: Verify specific daemon is running
+# Requires: daemon_name variable
+# ========================================
+- name: Get daemon status
+  ansible.builtin.command: vtysh -c 'show daemons'
+  register: frrouting_test_daemon_status
+  changed_when: false
+  when: verify_task == 'frrouting_daemon'
+
+- name: Verify daemon is running
+  ansible.builtin.assert:
+    that:
+      - "daemon_name in frrouting_test_daemon_status.stdout"
+    fail_msg: "{{ daemon_name }} daemon is not running"
+    success_msg: "✓ {{ daemon_name }} daemon is running"
+  when:
+    - verify_task == 'frrouting_daemon'
+    - daemon_name is defined
+
+# ========================================
+# Task: Verify running configuration contains pattern
+# Requires: config_pattern variable
+# ========================================
+- name: Get running configuration
+  ansible.builtin.command: vtysh -c 'show running-config'
+  register: frrouting_test_running_config
+  changed_when: false
+  when: verify_task == 'frrouting_config_contains'
+
+- name: Verify configuration contains expected pattern
+  ansible.builtin.assert:
+    that:
+      - "config_pattern in frrouting_test_running_config.stdout"
+    fail_msg: "Configuration does not contain: {{ config_pattern }}"
+    success_msg: "✓ Configuration contains: {{ config_pattern }}"
+  when:
+    - verify_task == 'frrouting_config_contains'
+    - config_pattern is defined
