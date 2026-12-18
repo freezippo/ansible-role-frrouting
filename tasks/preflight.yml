@@ -29,9 +29,12 @@
 - name: Preflight | Assert the raw configuration lists are lists
   ansible.builtin.assert:
     that:
-      - frrouting_bgpd_config is sequence and frrouting_bgpd_config is not string and frrouting_bgpd_config is not mapping
-      - frrouting_staticd_routes is sequence and frrouting_staticd_routes is not string and frrouting_staticd_routes is not mapping
-      - frrouting_ospfd_config is sequence and frrouting_ospfd_config is not string and frrouting_ospfd_config is not mapping
+      - frrouting_bgpd_config is sequence and frrouting_bgpd_config is not string
+      - frrouting_bgpd_config is not mapping
+      - frrouting_staticd_routes is sequence and frrouting_staticd_routes is not string
+      - frrouting_staticd_routes is not mapping
+      - frrouting_ospfd_config is sequence and frrouting_ospfd_config is not string
+      - frrouting_ospfd_config is not mapping
     fail_msg: >-
       frrouting_bgpd_config ({{ frrouting_bgpd_config | type_debug }}), frrouting_staticd_routes
       ({{ frrouting_staticd_routes | type_debug }}) and frrouting_ospfd_config
